@@ -1,0 +1,134 @@
+name: Release
+run-name: Release Train Viewer ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to publish (e.g. 0.0.3)
+        required: true
+        type: string
+
+concurrency: train-viewer-release
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      existing: ${{ steps.version.outputs.existing }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Prepare the version or resume an existing release
+        id: version
+        env:
+          REQUESTED: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${REQUESTED#v}
+          [[ $version =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
+          tag="v$version"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if git rev-parse --verify --quiet "refs/tags/$tag"; then
+            git merge-base --is-ancestor "$tag" HEAD
+            git checkout --detach "$tag"
+            if gh release view "$tag" --json isDraft --jq '.isDraft' | grep -qx false; then
+              echo "existing=true" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            current=$(node -p "require('./vscode/package.json').version")
+            printf '%s\n' "$current" "$version" | sort -V -C -u
+            npm --prefix vscode version "$version" --no-git-tag-version
+            sed -i "s/^version = .*/version = \"$version\"/" pyproject.toml
+            mkdir -p dist
+            git diff -- pyproject.toml vscode/package.json vscode/package-lock.json > dist/version.patch
+          fi
+          grep -Fx "version = \"$version\"" pyproject.toml
+          test "$(node -p "require('./vscode/package.json').version")" = "$version"
+      - name: Run Python and web tests
+        run: |
+          python -m pip install -e . tensorboard wandb numpy pillow build twine
+          python -m unittest discover -s tests
+          node --test tests/*.test.mjs
+      - name: Build Python distributions and VSIX
+        if: steps.version.outputs.existing != 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          python -m build
+          python -m twine check --strict dist/*.whl dist/*.tar.gz
+          npm --prefix vscode ci
+          npm --prefix vscode run package
+          mv dist/train-viewer.vsix "dist/train-viewer-${TAG#v}.vsix"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.version.outputs.existing != 'true'
+        with:
+          name: release
+          path: dist/
+          retention-days: 3
+
+  github:
+    needs: build
+    if: needs.build.outputs.existing != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+      - name: Publish the tested version and release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          if test -f dist/version.patch; then
+            git apply --index dist/version.patch
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m "chore: release Train Viewer ${TAG#v}"
+            git tag -a "$TAG" -m "Train Viewer $TAG"
+            git push --atomic origin HEAD:main "refs/tags/$TAG"
+          fi
+          gh release create "$TAG" --verify-tag --title "Train Viewer $TAG" --generate-notes \
+            dist/*.whl dist/*.tar.gz dist/*.vsix
+
+  pypi:
+    needs: [build, github]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (needs.github.result == 'success' || needs.build.outputs.existing == 'true')
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/trainviewer/
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Fetch the exact Python files from GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist \
+            --pattern "trainviewer-${TAG#v}-py3-none-any.whl" --pattern "trainviewer-${TAG#v}.tar.gz"
+          test -f "dist/trainviewer-${TAG#v}-py3-none-any.whl"
+          test -f "dist/trainviewer-${TAG#v}.tar.gz"
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true

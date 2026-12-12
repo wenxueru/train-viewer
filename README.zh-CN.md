@@ -68,4 +68,12 @@ npm --prefix vscode run package
 
 读取日志时使用的 Protobuf 定义保存在 `trainviewer/logs.pb`。升级 TensorBoard 或 W&B 后，可用 `python scripts/export_schemas.py` 更新定义，再运行测试。
 
+## 发布新版本
+
+打开 [GitHub Actions](https://github.com/wenxueru/train-viewer/actions/workflows/release.yml)，点击 **Run workflow**，选择 `main`，输入新版本号，例如 `0.0.3`。
+
+测试通过后，工作流会提交版本号变更、打标签，并把 VSIX、wheel 和源码包上传到 GitHub Release。随后通过 Trusted Publishing 把同一份 wheel 和源码包发布到 PyPI。
+
+如果 PyPI 上传失败，用相同版本号重新运行即可复用已有的发布文件。
+
 [Apache 2.0 许可证](LICENSE)

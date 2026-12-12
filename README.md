@@ -68,4 +68,12 @@ Press F5 in VS Code with the demo environment on PATH. Packaging uses pip to bun
 
 The log reader uses Protobuf schemas in `trainviewer/logs.pb`. To refresh them after upgrading TensorBoard or W&B, run `python scripts/export_schemas.py` and rerun the tests.
 
+## Publish a release
+
+On [GitHub Actions](https://github.com/wenxueru/train-viewer/actions/workflows/release.yml), choose **Run workflow** on `main` and enter the next version, such as `0.0.3`.
+
+The workflow tests both packages, commits the version bump, tags the commit and attaches the VSIX, wheel and source distribution to a GitHub Release. PyPI receives the same Python files through Trusted Publishing.
+
+If PyPI upload fails, rerun the workflow with the same version to reuse the release files.
+
 [Apache License 2.0](LICENSE)
