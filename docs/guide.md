@@ -8,6 +8,8 @@ Open the [six-run demo](../README.md#try-it-with-six-offline-runs) or a folder o
 
 | Goal | Action |
 | --- | --- |
+| Resize the sidebar | Drag its right edge or focus the divider and use the arrow keys. Double-click to reset. |
+| Select runs | Use the checkbox above the list to select or clear all visible runs. A dash means some runs are selected. |
 | Find a run | Search by name, path, group or tag. Filter by `seed` or another configuration field. Pinned runs stay visible when you filter. Hover over a name to inspect details, pin the run or edit its display name, group and tags. |
 | Trace one curve | Hover over a run or legend to highlight it across charts. Click a name to hide or show it. Double-click to see it alone and double-click again to restore the previous selection. |
 | Compare seeds | Choose **Group → Run name**. Use **Display → Chart options** to select mean, median, min or max and a band showing standard deviation, standard error or the full range. |
@@ -48,11 +50,16 @@ Fold a branch to hide its descendants. Press `/` to search and clear the search 
 
 ## Run locally or over SSH
 
-The browser service listens on `127.0.0.1`. It tries port 6006 by default and selects a free port if busy. Use `--port 0` to request a free port. For a remote server, run these commands in separate terminals.
+Train Viewer listens on `127.0.0.1` and tries port 6006 first. If it’s busy, the service picks a free port.
+
+- Run `tview -h` to list options and `tview ./logs --port 0` to request a free port.
+- To use the latest CLI options, install from the repository with `python -m pip install .`. Use `-p` for `--port` and `tview --version` to check the installed version.
+
+For SSH access, use two terminals.
 
 ```sh
 # On the training host
-trainviewer ./logs --no-browser --port 7000
+tview ./logs --no-browser --port 7000
 
 # On your computer, replacing user@host with your SSH destination
 ssh -N -L 7000:127.0.0.1:7000 user@host
@@ -60,4 +67,9 @@ ssh -N -L 7000:127.0.0.1:7000 user@host
 
 Open [localhost on port 7000](http://127.0.0.1:7000/) on your computer. In VS Code Remote SSH, the extension handles forwarding.
 
-VS Code reuses a running CLI service for the same paths. Otherwise each window starts its own service and stops it when you close its last panel. Saved views are shared by path on the same host under `$XDG_STATE_HOME/trainviewer`, defaulting to `~/.local/state/trainviewer`. Switch between **中文** and **EN** in the top bar. Your choice is saved with the workspace.
+VS Code reuses a running CLI service for the same paths. Otherwise each window starts its own service and stops it when you close its last panel.
+
+## Workspace preferences
+
+- Choose **中文** or **EN** in the top bar. The workspace remembers your language and sidebar width.
+- The browser and VS Code share saved views for the same log paths on the same host. Train Viewer stores them in `$XDG_STATE_HOME/trainviewer`, which defaults to `~/.local/state/trainviewer`.

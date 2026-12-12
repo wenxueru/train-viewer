@@ -1,3 +1,4 @@
+import { initSidebar } from './sidebar.js';
 import { bindLabels, locale, setLanguage, t } from './i18n.js';
 import { $, element, icon, initUI, popup, askName, promptAction, controls } from './ui.js';
 import { Workspace, newView, namesOf, autoPanels, buildPanels, sectionTree, expandSection, addSection, metricLevels, setMetricDepth } from './workspace.js';
@@ -37,16 +38,8 @@ const workspace = new Workspace(notice);
 const runSlots = new Map();
 let runs = [], automatic = [], etag, activeContent;
 let live = true, loading = false;
-const small = matchMedia('(max-width:820px)');
-function adjustSidebar() {
-  document.body.classList.toggle('hide-side', small.matches);
-}
-small.onchange = adjustSidebar;
-adjustSidebar();
-$('#toggle').onclick = () => document.body.classList.toggle('hide-side');
-$('main').addEventListener('click', () => {
-  if (small.matches) document.body.classList.add('hide-side');
-});
+const restoreSidebar = initSidebar(workspace);
+let receivedRuns = false;
 function setTheme(isDark) {
   document.documentElement.classList.toggle('dark', isDark);
   const mode = isDark ? 'sun' : 'moon';
@@ -105,6 +98,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function loadView() {
+  restoreSidebar();
   applyLanguage();
   search.value = '';
   $('main').scrollTop = 0;
@@ -248,6 +242,10 @@ function render(scope = 'all') {
   activeContent = null;
   clearCharts();
   content.replaceChildren();
+  if (!receivedRuns) {
+    if (!$('#status').textContent) content.append(element('div', 'empty', t('Reading logs…')));
+    return;
+  }
   if (view.tab === 'runs') runTable(content,items,view,query,change);
   if (view.tab === 'logs') activeContent = logs(content,selected,view,query,change);
   if (view.tab === 'table') compare(content,selected,view,query,change);
@@ -298,15 +296,17 @@ document.addEventListener('keydown', event => {
 });
 
 function busy() {
-  return editingLayout() || $('.run-grid th.dragging') || !$('#menu').hidden || $('dialog[open]:not(#expanded, .media-dialog)') ||
+  return document.body.classList.contains('resizing-side') || editingLayout() || $('.run-grid th.dragging') || !$('#menu').hidden || $('dialog[open]:not(#expanded, .media-dialog)') ||
     $(':popover-open') || $(':is(#quick,aside) select:active');
 }
-async function refresh(manual = false) {
+async function refresh(manual = false, ready) {
   if (loading || (!manual && busy())) return;
   loading = true;
   $('#refresh').classList.add('refreshing');
   try {
-    const response = await fetch('api/runs',{headers:etag ? {'If-None-Match':etag} : {}});
+    const [response] = await Promise.all([
+      fetch('api/runs', {headers: etag ? {'If-None-Match': etag} : {}}), ready,
+    ]);
     if (response.status === 304 && workspace.view.tab === 'logs') activeContent?.refresh();
     if (response.status !== 304) {
       if (!response.ok) throw new Error(response.statusText);
@@ -314,6 +314,7 @@ async function refresh(manual = false) {
       if (runs.length && !manual && busy()) return;
       $('#source').textContent = $('#source').title = data.title;
       document.title = data.title + ' · Train Viewer';
+      receivedRuns = true;
       runs = data.runs;
       automatic = autoPanels(runs);
       theme();
@@ -322,6 +323,7 @@ async function refresh(manual = false) {
     }
     $('#status').textContent = runs.filter(r => r.error).map(r => r.name + ' · ' + t(r.error)).join(' / ');
   } catch (error) {
+    if (!receivedRuns) content.replaceChildren();
     $('#status').textContent = t('Unable to refresh') + ' · ' + error.message;
     console.error(error);
   } finally {
@@ -344,11 +346,6 @@ $('#live').onclick = () => {
 $('#refresh').onclick = () => refresh(true);
 applyLanguage();
 theme();
-try {
-  await workspace.load();
-} catch (error) {
-  notice(error.message,'load');
-}
-loadView();
-await refresh(true);
+const ready = workspace.load().catch(error => notice(error.message, 'load')).then(loadView);
+await refresh(true, ready);
 setInterval(() => { if (live && !document.hidden) refresh(); }, 3000);

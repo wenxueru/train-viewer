@@ -42,7 +42,12 @@
     "extension.cjs",
     "launch.py",
     "trainviewer/*.py",
+    "trainviewer/logs.pb",
     "trainviewer/web/*",
+    "THIRD_PARTY_NOTICES.txt",
+    "google/protobuf/**/*.py",
+    "werkzeug/**/*.py",
+    "markupsafe/*.py",
     "LICENSE"
   ],
   "contributes": {

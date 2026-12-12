@@ -1,4 +1,5 @@
 """Exercise the dashboard over its public loopback endpoints."""
+import gzip
 import json
 import os
 import subprocess
@@ -13,7 +14,26 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
+from click.testing import CliRunner
+
+from trainviewer.cli import main
 from trainviewer.server import Dashboard
+
+
+class TestCLI(unittest.TestCase):
+    def test_options_and_paths(self):
+        runner = CliRunner()
+        with tempfile.TemporaryDirectory() as folder, patch("trainviewer.server.serve") as serve:
+            root = Path.cwd()
+            logs = Path(folder).resolve()
+            self.assertEqual(runner.invoke(main, []).exit_code, 0)
+            serve.assert_called_once_with((root,), port=None, browser=True)
+            result = runner.invoke(main, [str(logs), "-p", "0", "--no-browser", "."])
+            self.assertEqual(result.exit_code, 0, result.output)
+            serve.assert_called_with((logs, root), port=0, browser=False)
+            for args in (["--port", "-1"], ["--port", "65536"], [str(logs / "missing")]):
+                self.assertEqual(runner.invoke(main, args).exit_code, 2)
+            self.assertEqual(serve.call_count, 2)
 
 
 class TestDashboard(unittest.TestCase):
@@ -36,10 +56,10 @@ class TestDashboard(unittest.TestCase):
         threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
         return server
 
-    def request(self, path="/api/workspace", *, server=None, data=None, headers=None):
+    def request(self, path="/api/workspace", *, server=None, data=None, headers=None, method="GET"):
         conn = HTTPConnection(*(server or self.server).server_address, timeout=5)
         try:
-            conn.request("GET" if data is None else "PUT", path, body=data, headers=headers or {})
+            conn.request(method if data is None else "PUT", path, body=data, headers=headers or {})
             response = conn.getresponse()
             return response.status, response.headers, response.read()
         finally:
@@ -77,7 +97,7 @@ class TestDashboard(unittest.TestCase):
             processes.callback(process.terminate)
             return process, process.stdout.readline().strip()
 
-        editor = ("-I", "-S", "vscode/launch.py", "--")
+        editor = ("-I", "vscode/launch.py", "--")
         first, first_port = launch(*editor)
         second, second_port = launch(*editor)
         self.assertNotEqual(first_port, second_port)
@@ -97,6 +117,15 @@ class TestDashboard(unittest.TestCase):
         self.assertEqual(client.wait(timeout=5), 0)
         self.assertIsNone(cli.poll())
 
+    def test_runs_negotiate_gzip_and_reuse_unchanged_snapshots(self):
+        _, headers, body = self.request("/api/runs", headers={"Accept-Encoding": "gzip"})
+        self.assertEqual(headers["Content-Encoding"], "gzip")
+        _, plain, data = self.request("/api/runs", headers={"Accept-Encoding": "gzip;q=0"})
+        self.assertNotIn("Content-Encoding", plain)
+        self.assertEqual(data, gzip.decompress(body))
+        status, _, data = self.request("/api/runs", headers={"If-None-Match": headers["ETag"]})
+        self.assertEqual((status, data), (304, b""))
+
     def test_invalid_edits_and_paths(self):
         origin = "http://127.0.0.1:" + str(self.server.server_port)
         headers = {"Content-Type": "application/json", "Origin": origin}
@@ -108,7 +137,17 @@ class TestDashboard(unittest.TestCase):
         self.assertEqual(self.request(data=b"{}", headers=headers)[0], 200)
         self.assertEqual(self.request("/../server.py")[0], 404)
         self.assertEqual(self.request("/../web/charts.js")[0], 404)
-        self.assertEqual(self.request("/charts.js")[0], 200)
+        self.assertEqual(self.request("/api/runs")[1]["Cache-Control"], "no-store")
+
+    def test_static_modules_revalidate_the_requested_encoding(self):
+        gzip_headers = {"Accept-Encoding": "gzip"}
+        _, headers, script = self.request("/charts.js", headers=gzip_headers)
+        _, head, _ = self.request("/charts.js", headers=gzip_headers, method="HEAD")
+        self.assertEqual(head["Content-Length"], str(len(script)))
+        self.assertEqual(head["Content-Encoding"], "gzip")
+        conditional = {"If-None-Match": headers["ETag"]}
+        self.assertEqual(self.request("/charts.js", headers={**conditional, **gzip_headers})[0], 304)
+        self.assertEqual(self.request("/charts.js", headers=conditional)[2], gzip.decompress(script))
 
     def test_zoom_recovers_original_points_and_reads_live_log_pages(self):
         from tensorboard.compat.proto.event_pb2 import Event
@@ -161,5 +200,6 @@ class TestDashboard(unittest.TestCase):
         status, headers, body = self.request(url, headers={"Range": "bytes=2-4"})
         self.assertEqual((status, headers["Content-Range"], body), (206, "bytes 2-4/6", b"234"))
         self.assertEqual(self.request(url, headers={"Range": "bytes=-2"})[2], b"45")
+        self.assertEqual(self.request(url, headers={"Range": "bytes=-7"})[::2], (206, b"012345"))
         self.assertEqual(self.request(url, headers={"Range": "bytes=7-"})[0], 416)
         self.assertEqual(self.request(url[:-1] + "99")[0], 404)

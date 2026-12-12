@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { cpSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -9,11 +10,17 @@ try {
   const { files } = JSON.parse(readFileSync('package.json', 'utf8'));
   cpSync('package.json', join(stage, 'package.json'));
   for (const pattern of files) {
-    const cwd = pattern.startsWith('trainviewer/') || pattern === 'LICENSE' ? '..' : '.';
+    const cwd = pattern.startsWith('trainviewer/') || ['LICENSE', 'THIRD_PARTY_NOTICES.txt'].includes(pattern)
+      ? '..' : '.';
     for (const file of globSync(pattern, { cwd })) {
       cpSync(join(cwd, file), join(stage, file));
     }
   }
+  // The VSIX file list includes only Python sources, leaving out native accelerators.
+  execFileSync(process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), [
+    '-m', 'pip', 'install', '--target', stage, '--no-compile', '--only-binary=:all:',
+    'protobuf==6.33.6', 'Werkzeug==3.1.9', 'MarkupSafe==3.0.4',
+  ], { stdio: 'inherit' });
   cpSync('../docs/quickstart.md', join(stage, 'README.md'));
   mkdirSync('../dist', { recursive: true });
   await createVSIX({

@@ -1,3 +1,3 @@
 include README.zh-CN.md docs/*.md docs/*.png
-include scripts/demo.py tests/*.mjs .vscode/*.json
+include scripts/*.py tests/*.mjs .vscode/*.json
 include vscode/*.py vscode/*.cjs vscode/*.mjs vscode/*.png vscode/*.json vscode/l10n/*.json

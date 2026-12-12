@@ -7,9 +7,10 @@ name = "trainviewer"
 version = "0.0.1"
 description = "Compare local TensorBoard and Weights & Biases runs in your browser or VS Code."
 requires-python = ">=3.9"
+dependencies = ["click>=8.1.8", "protobuf>=6.33.6", "Werkzeug>=3.1.9"]
 readme = "docs/quickstart.md"
 license = "Apache-2.0"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.txt"]
 keywords = ["tensorboard", "wandb", "training", "metrics", "visualization"]
 classifiers = [
     "Environment :: Web Environment",
@@ -19,12 +20,18 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Visualization",
 ]
 
+[project.urls]
+Repository = "https://github.com/wenxueru/train-viewer"
+Documentation = "https://github.com/wenxueru/train-viewer/blob/main/docs/guide.md"
+Issues = "https://github.com/wenxueru/train-viewer/issues"
+
 [project.scripts]
-trainviewer = "trainviewer.server:main"
+tview = "trainviewer.cli:main"
+trainviewer = "trainviewer.cli:main"
 
 [tool.setuptools]
 packages = ["trainviewer"]
 include-package-data = false
 
 [tool.setuptools.package-data]
-trainviewer = ["web/*"]
+trainviewer = ["web/*", "logs.pb"]

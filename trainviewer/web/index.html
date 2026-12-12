@@ -4,19 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Train Viewer</title>
+  <link rel="preload" as="fetch" href="api/runs" crossorigin>
+  <link rel="preload" as="fetch" href="api/workspace" crossorigin>
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="charts.css">
   <link rel="stylesheet" href="runs.css">
   <link rel="stylesheet" href="editor.css">
   <link rel="stylesheet" href="media.css">
+  <link rel="modulepreload" href="panels.js">
+  <link rel="modulepreload" href="runs.js">
   <script src="app.js" type="module"></script>
 </head>
 <body>
   <header>
     <div class="brand">
       <img src="mark.svg" alt="" width="29" height="29"><span>Train Viewer</span>
-      <button id="toggle" class="icon" title="Toggle sidebar" aria-label="Toggle sidebar" data-icon="panel"></button>
+      <button id="toggle" aria-controls="runSidebar" class="icon" title="Toggle sidebar" aria-label="Toggle sidebar" data-icon="panel"></button>
     </div>
     <nav>
       <button data-view="metrics" aria-current="page"><span data-icon="chart"></span>Metrics</button>
@@ -40,6 +44,8 @@
     <aside>
       <section class="runs" id="runSidebar"></section>
     </aside>
+    <div id="sidebarResize" role="separator" tabindex="0" aria-orientation="vertical"
+         aria-controls="runSidebar" aria-label="Resize sidebar" title="Drag to resize · Double-click to reset"></div>
     <main>
       <div class="toolbar">
         <div class="source"><span data-icon="folder"></span><span id="source"></span></div>

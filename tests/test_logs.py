@@ -17,7 +17,7 @@ from PIL import Image
 from tensorboard.compat.proto.event_pb2 import Event
 from tensorboard.compat.proto.summary_pb2 import HistogramProto, Summary, SummaryMetadata
 from tensorboard.compat.proto.tensor_pb2 import TensorProto
-from tensorboard.compat.proto.types_pb2 import DT_DOUBLE, DT_STRING
+from tensorboard.compat.proto.types_pb2 import DT_BFLOAT16, DT_DOUBLE, DT_STRING
 from tensorboard.plugins.hparams.plugin_data_pb2 import HParamsPluginData
 from tensorboard.plugins.mesh.plugin_data_pb2 import MeshPluginData
 from tensorboard.summary.writer.event_file_writer import EventFileWriter
@@ -156,6 +156,28 @@ class TestLogs(unittest.TestCase):
             "gpu": "A100", "gpuCount": 4,
         })
 
+    def test_wandb_history_accepts_typed_and_legacy_values(self):
+        from wandb.proto import wandb_internal_pb2 as pb
+        from trainviewer.readers import read_wandb
+        from trainviewer.store import Run
+
+        record = pb.Record()
+        record.history.item.add(nested_key=["train", "delta"], integer=-7)
+        record.history.item.add(key="legacy", value_json="0.125")
+        record.history.item.add(key="zero", number=0)
+        record.history.item.add(key="eval", json='{"val":{"acc":0.75}}')
+        record.history.item.add(key="train", value_json='{"loss":0.25}')
+        record.history.item.add(key="train/weights/bins", json='[0,1]')
+        record.history.item.add(key="train/weights/_type", text="histogram")
+        record.history.item.add(key="train/weights/values", json='[2]')
+        record.history.step.num = 42
+        run = Run(self.root / "history.wandb", True, "history")
+        read_wandb(record.SerializeToString(), run)
+        self.assertEqual({k: v.points[0][:2] for k, v in run.metrics.items()},
+                         {"train/delta": (42, -7), "legacy": (42, 0.125), "zero": (42, 0),
+                          "eval/val/acc": (42, 0.75), "train/loss": (42, 0.25)})
+        self.assertIn("train/weights", run.histograms)
+
     def test_wandb_output_streams_reassemble_raw_chunks(self):
         from wandb.proto import wandb_internal_pb2 as pb
         from trainviewer.readers import read_wandb
@@ -192,6 +214,8 @@ class TestLogs(unittest.TestCase):
                     min=-0.9, max=0.8, bucket_limit=[-1, 0, 1], bucket=[0, 2, 3])),
                 Summary.Value(tag="grad", metadata=metadata("histograms"),
                               tensor=TensorProto(dtype=DT_DOUBLE, tensor_content=struct.pack("<6d", -1, 0, 2, 0, 1, 3))),
+                Summary.Value(tag="bf16", tensor=TensorProto(dtype=DT_BFLOAT16, half_val=[0x3FC0] if not step else [],
+                              tensor_content=bytes.fromhex("00c0") if step else b"")),
                 Summary.Value(tag="cloud", metadata=metadata("mesh", mesh.SerializeToString()),
                               tensor=TensorProto(dtype=DT_DOUBLE, double_val=[0.5, 1.0, 2.0])),
             ])
@@ -208,12 +232,17 @@ class TestLogs(unittest.TestCase):
         self.assertEqual(desc["config"], {"lr": "0.01", "batch": "64"})
         self.assertEqual(desc["group"], "baseline")
         self.assertEqual(desc["duration"], 20)
+        self.assertEqual([p[1] for p in desc["metrics"]["bf16"]], [1.5, -2.0])
         self.assertEqual(desc["histograms"]["weights"], desc["histograms"]["grad"])
         self.assertEqual(log.media_data("image", 0, step=20), (originals[1], "image/png"))
         self.assertEqual(log.media_data("other · 1", 0)[0], originals[0])
         self.assertEqual(json.loads(log.media_data("cloud", 1)[0]), [[0.5, 1.0, 2.0]])
         with self.assertRaises(KeyError):
             log.media_data("image", 0, step=123)
+        path = next(self.root.glob("*tfevents*"))
+        path.write_bytes(b"\xff" * path.stat().st_size)
+        with self.assertRaises(ValueError):
+            log.media_data("cloud", 1)
 
     def test_sampling_preserves_old_and_recent_peaks(self):
         series = Series()

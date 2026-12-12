@@ -8,23 +8,23 @@
 
 ![Six TensorBoard and W&B runs compared by accuracy, gradient norm, learning rate and loss](docs/dashboard.png)
 
-Point Train Viewer at your existing logs. It reads them in place, refreshes every three seconds in **Live** mode and saves your views locally. The viewer runs offline with the Python standard library. No account or Docker required.
+Point Train Viewer at your existing logs. It reads them in place, refreshes every three seconds in **Live** mode and saves your views locally. It works offline without an account, Docker or either training SDK.
 
 ## Open a dashboard
 
 ### In a browser
 
-From the repository root, use a Python 3.9+ virtual environment.
+Use a Python 3.9+ virtual environment.
 
 ```sh
-python -m pip install .
-trainviewer ./logs
+python -m pip install trainviewer
+tview ./logs
 ```
 
-To install a built wheel instead, run `python -m pip install dist/trainviewer-0.0.1-py3-none-any.whl`. The [package quick start](docs/quickstart.md) covers installation from PyPI once published.
+`tview` and `trainviewer` accept the same arguments. To install from source, run `python -m pip install .` in the repository root.
 
-- **Compare folders** with `trainviewer ./logs ./wandb`. Omit the paths to scan the current directory.
-- **On a server**, run `trainviewer ./logs --no-browser --port 7000` and forward port 7000 over SSH. Press Ctrl+C to stop the service.
+- **Compare folders** with `tview ./logs ./wandb`. Omit the paths to scan the current directory.
+- **On a server**, run `tview ./logs --no-browser --port 7000` and forward port 7000 over SSH. Press Ctrl+C to stop the service.
 
 ### In VS Code
 
@@ -39,7 +39,7 @@ The extension includes the viewer. It uses Python 3.9+ on the workspace host. Se
 From the repository root, use a fresh output folder and Python 3.11 for the demo SDKs.
 
 ```sh
-python -m pip install tensorboard wandb numpy pillow
+python -m pip install -e . tensorboard wandb numpy pillow
 python scripts/demo.py demo-showcase
 python -m trainviewer demo-showcase
 ```
@@ -64,6 +64,8 @@ npm --prefix vscode ci
 npm --prefix vscode run package
 ```
 
-Press F5 in VS Code to launch the extension in a development window.
+Press F5 in VS Code with the demo environment on PATH. Packaging uses pip to bundle the Python runtime dependencies in the VSIX.
+
+The log reader uses Protobuf schemas in `trainviewer/logs.pb`. To refresh them after upgrading TensorBoard or W&B, run `python scripts/export_schemas.py` and rerun the tests.
 
 [Apache License 2.0](LICENSE)

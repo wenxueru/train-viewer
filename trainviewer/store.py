@@ -6,6 +6,8 @@ import re
 import struct
 from pathlib import Path
 
+from google.protobuf.message import DecodeError
+
 from .console import Console
 from .readers import point_cloud, read_event, read_wandb
 from .records import tensorboard_records, wandb_records
@@ -258,18 +260,18 @@ class Run:
                 raise ValueError("Invalid media path")
             data = source.read_bytes()
         else:
-            path, offset, size = source
+            path = source.path
             if path.resolve(strict=True) != path or path not in self.cursors:
                 raise ValueError("Invalid event file")
             with path.open("rb") as stream:
-                stream.seek(offset)
-                data = stream.read(size)
+                stream.seek(source.offset)
+                data = stream.read(source.size)
         if kind == "pointcloud":
             if self.wandb:
                 if not data.lstrip().startswith((b"[", b"{")):
                     raise ValueError("Invalid point cloud")
             else:
-                data = json.dumps(point_cloud(data), allow_nan=False).encode()
+                data = json.dumps(point_cloud(data, source.tensor_index), allow_nan=False).encode()
             return data, "application/json"
         return data, media_mime(data, kind)
 
@@ -279,7 +281,7 @@ class Run:
                 read_wandb(payload, self)
             else:
                 read_event(payload, self, path, pos + 12)
-        except (ValueError, OverflowError, TypeError, AttributeError, RecursionError, struct.error) as error:
+        except (DecodeError, ValueError, OverflowError, TypeError, AttributeError, RecursionError, struct.error) as error:
             # Framing succeeded. Retrying this payload would duplicate values
             # decoded before the error and permanently hide later records.
             self.decode_error = f"{path.name} at byte {pos}: {error}"
@@ -308,7 +310,7 @@ class Run:
                     self.host = match.group(1)
             pos = old[3] if old else 0
             size = stat.st_size
-            with path.open("rb") as stream:
+            with path.open("rb", buffering=256 * 1024) as stream:
                 stream.seek(pos)
                 try:
                     for payload in records(stream, size):
@@ -370,7 +372,7 @@ class Run:
         return {
             "id": self.label, "name": self.name, "format": "W&B" if self.wandb else "TensorBoard",
             "group": self.group, "tags": self.tags, "host": self.host, "state": self.state,
-            "project": self.project, "jobType": self.job_type, "duration": duration,
+            "project": self.project, "jobType": self.job_type, "duration": duration if finite(duration) else None,
             "axes": self.axes, "environment": self.environment,
             "config": self.config, "start": self.start, "error": self.error,
             "metrics": {key: series.points for key, series in self.metrics.items()},

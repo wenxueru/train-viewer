@@ -1,50 +1,37 @@
-"""Record framing and the protobuf wire types used by both log formats."""
+"""Read complete log records up to a stable end offset while training continues."""
 import struct
+from pathlib import Path
+
+from google.protobuf import descriptor_pool, message_factory
+from google.protobuf.descriptor_pb2 import FileDescriptorSet
 
 
-def varint(data, pos):
-    result = 0
-    for shift in range(0, 70, 7):
-        if pos >= len(data):
-            break
-        byte = data[pos]
-        pos += 1
-        result |= (byte & 127) << shift
-        if byte < 128:
-            return result, pos
-    raise ValueError("Invalid protobuf integer")
+# Keep the SDK schema versions independent of any training libraries in this process.
+_pool = descriptor_pool.DescriptorPool()
+for _schema in FileDescriptorSet.FromString(Path(__file__).with_name("logs.pb").read_bytes()).file:
+    _pool.Add(_schema)
 
 
-def fields(data):
-    pos = 0
-    while pos < len(data):
-        tag, pos = varint(data, pos)
-        wire = tag & 7
-        if wire == 0:
-            value, pos = varint(data, pos)
-        elif wire == 2:
-            size, pos = varint(data, pos)
-            value = data[pos:pos + size]
-            if len(value) != size:
-                raise ValueError("Incomplete protobuf field")
-            pos += size
-        elif wire in (1, 5):
-            fmt = "<d" if wire == 1 else "<f"
-            value = struct.unpack_from(fmt, data, pos)[0]
-            pos += struct.calcsize(fmt)
-        else:
-            raise ValueError("Unsupported protobuf wire type")
-        yield tag >> 3, value
+def _message(name):
+    return message_factory.GetMessageClass(_pool.FindMessageTypeByName(name))
+
+
+Event = _message("tensorboard.Event")
+HParams = _message("tensorboard.hparams.HParamsPluginData")
+Mesh = _message("tensorboard.mesh.MeshPluginData")
+Record = _message("wandb_internal.Record")
+DTYPES = _pool.FindEnumTypeByName("tensorboard.DataType").values_by_number
 
 
 def tensorboard_records(stream, end):
     # A TFRecord has a length, length CRC, data and data CRC. Resume only
     # after the trailing CRC so a concurrent writer can finish the last event.
-    while stream.tell() + 16 <= end:
-        size, = struct.unpack("<Q", stream.read(8))
-        if size > end - stream.tell() - 8:
+    remaining = end - stream.tell()
+    while remaining >= 16:
+        size, = struct.unpack("<Q4x", stream.read(12))
+        remaining -= size + 16
+        if remaining < 0:
             return
-        stream.seek(4, 1)
         data = stream.read(size)
         if len(stream.read(4)) < 4:
             return

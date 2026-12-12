@@ -500,8 +500,7 @@ export function sidebar(container, runs, state, onChange, highlight) {
   const scroll = container.querySelector('#runs')?.scrollTop ?? 0;
   const heading = el('div', 'heading');
   const count = el('span', 'count');
-  const selectAll = button(t('Select all'), null, null, 'link');
-  heading.append(el('h2', '', t('Runs')), count, el('div', 'spacer'), selectAll);
+  heading.append(el('h2', '', t('Runs')), count);
   const search = el('label', 'search');
   const query = input(t('Filter runs'), state.runQuery || '', 'search');
   query.id = 'findRun';
@@ -563,12 +562,17 @@ export function sidebar(container, runs, state, onChange, highlight) {
     chip(fieldTitle(field) + ' ' + t(operators[op]) + suffix, () => state.runFilters.splice(index, 1));
   });
 
+  const selectionRow = el('label', 'run-selection');
+  const selectAll = el('input');
+  selectAll.type = 'checkbox';
+  const selectionLabel = el('span');
+  selectionRow.append(selectAll, selectionLabel);
   const list = el('div');
   list.id = 'runs';
   const hint = el('div', 'run-hint');
   hint.hidden = true;
   list.onscroll = () => { hint.hidden = true; };
-  container.replaceChildren(heading, search, toolbar, activeRules, list, hint);
+  container.replaceChildren(heading, search, toolbar, activeRules, selectionRow, list, hint);
   const hidden = hiddenRuns(runs, state);
   const folded = new Set(state.foldedRunGroups);
   const styles = groupStyles(runs, state.groupBy, state.groupColors, state.groupLines);
@@ -698,11 +702,11 @@ export function sidebar(container, runs, state, onChange, highlight) {
     const selected = items.filter(run => !hidden.has(run.id)).length;
     count.textContent = selected + '/' + runs.length;
     count.title = t('{0} selected · {1} matching · {2} total', selected, items.length, runs.length);
-    const select = selected < items.length;
-    selectAll.disabled = !items.length;
-    selectAll.title = selectAll.textContent = select ? t('Select all') : t('Deselect all');
-    selectAll.setAttribute('aria-label', selectAll.title);
-    selectAll.onclick = () => toggle(items, select);
+    selectionRow.hidden = !items.length;
+    selectionLabel.textContent = items.length === runs.length ? t('Select all') : t('Select all matching runs');
+    selectAll.checked = selected > 0 && selected === items.length;
+    selectAll.indeterminate = selected > 0 && selected < items.length;
+    selectAll.onchange = () => toggle(items, selectAll.checked);
     const grouped = new Map();
     const pinned = items.filter(run => run.pinned);
     for (const run of items) {

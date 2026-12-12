@@ -1,7 +1,11 @@
 .runs { display: flex; flex-direction: column; height: 100%; padding: 19px 16px 0 }
 .runs .heading { gap: 7px; padding: 0 2px }
 .runs .search { margin: 15px 0 7px; background: var(--page); flex-shrink: 0 }
-.runs .link:disabled { opacity: .55; cursor: default }
+.run-selection {
+  display: flex; align-items: center; gap: 9px; margin: 8px -8px 0; padding: 9px 7px 5px;
+  border-top: 1px solid var(--line); font-size: 12px; font-weight: 500; color: var(--label); cursor: pointer;
+}
+.run-selection:hover { color: var(--brand) }
 .run-tools,.run-item,.run-group,.run-actions,.run-pair,.run-comparison,.run-comparison label,.run-applied {
   display: flex;
   align-items: center;
@@ -32,8 +36,8 @@
 .run-chip span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .run-chip svg { width: 12px; height: 12px }
 #runs {
-  flex: 1; min-height: 72px; margin: 10px -8px 0; padding-block: 8px; overflow-y: auto;
-  border-top: 1px solid var(--line); overscroll-behavior: contain;
+  flex: 1; min-height: 72px; margin: 0 -8px; padding-block: 2px 8px; overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .run-item.nested { padding-left: 19px }
 .run-item { position: relative; gap: 0; border-radius: 8px; padding: 1px 3px }
@@ -111,7 +115,7 @@
 .run-notice { color: var(--sub); font-size: 13px; padding: 0 8px }
 .run-group { gap: 3px; padding-left: 7px; margin-top: 5px; border-top: 1px solid var(--line) }
 .run-group:first-child { border-top: 0; margin-top: 0 }
-.run-group > input { margin: 0; width: 15px; height: 15px; flex-shrink: 0 }
+.run-selection > input, .run-group > input { margin: 0; width: 15px; height: 15px; flex-shrink: 0 }
 .run-group-name { min-width: 0; flex: 1; color: var(--ink); gap: 5px; padding: 7px 4px }
 .run-group-name .run-symbol { margin-left: auto }
 .run-group-name[aria-expanded="false"] svg { transform: rotate(-90deg) }

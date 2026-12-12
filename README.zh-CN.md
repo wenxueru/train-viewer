@@ -8,23 +8,23 @@
 
 ![在深色主题下对比六次实验的准确率、梯度范数、学习率和损失曲线](docs/dashboard.zh-CN.png)
 
-选中已有的训练日志，就能在浏览器或 VS Code 里看曲线。开启 **实时** 后，每三秒刷新一次。看板布局保存在本机，原始日志保持不变。查看器只依赖 Python 标准库，无需登录或安装 Docker。
+选中已有的训练日志，就能在浏览器或 VS Code 里看曲线。开启 **实时** 后，每三秒刷新一次。看板布局保存在本机，原始日志保持不变。查看器可离线运行，无需登录、Docker 或训练框架。
 
 ## 打开训练日志
 
 ### 浏览器
 
-在项目根目录中，使用 Python 3.9 或更高版本的虚拟环境运行以下命令。
+在 Python 3.9 或更高版本的虚拟环境中运行以下命令。
 
 ```sh
-python -m pip install .
-trainviewer ./logs
+python -m pip install trainviewer
+tview ./logs
 ```
 
-如果已有本地安装包，可用 `python -m pip install dist/trainviewer-0.0.1-py3-none-any.whl` 安装。发布到 PyPI 后，也可以按[快速入门](docs/quickstart.md)中的命令安装。
+`tview` 和 `trainviewer` 支持相同的参数。从源码安装时，在项目根目录运行 `python -m pip install .`。
 
-- **对比多个目录**　运行 `trainviewer ./logs ./wandb`。省略路径时扫描当前目录。
-- **查看远程训练**　在服务器运行 `trainviewer ./logs --no-browser --port 7000`，通过 SSH 转发 7000 端口。按 Ctrl+C 停止服务。
+- **对比多个目录**　运行 `tview ./logs ./wandb`。省略路径时扫描当前目录。
+- **查看远程训练**　在服务器运行 `tview ./logs --no-browser --port 7000`，通过 SSH 转发 7000 端口。按 Ctrl+C 停止服务。
 
 ### VS Code
 
@@ -39,7 +39,7 @@ trainviewer ./logs
 在项目根目录运行以下命令。建议使用 Python 3.11 安装演示所需的训练工具，并选择一个新目录存放数据。
 
 ```sh
-python -m pip install tensorboard wandb numpy pillow
+python -m pip install -e . tensorboard wandb numpy pillow
 python scripts/demo.py demo-showcase
 python -m trainviewer demo-showcase
 ```
@@ -64,6 +64,8 @@ npm --prefix vscode ci
 npm --prefix vscode run package
 ```
 
-在 VS Code 中按 F5，可以在独立的开发窗口调试扩展。
+激活演示环境后启动 VS Code，按 F5 调试扩展。打包时会用 pip 将运行依赖放入 VSIX。
+
+读取日志时使用的 Protobuf 定义保存在 `trainviewer/logs.pb`。升级 TensorBoard 或 W&B 后，可用 `python scripts/export_schemas.py` 更新定义，再运行测试。
 
 [Apache 2.0 许可证](LICENSE)

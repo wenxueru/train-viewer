@@ -10,6 +10,7 @@ const content = $('#content');
 const expanded = $('#expanded');
 const zooms = new Map();
 const observers = new Map();
+const mounts = new WeakMap();
 const resize = new ResizeObserver(entries => {
   for (const {target} of entries) {
     if (target === content.parentElement) balanceGrids();
@@ -30,25 +31,28 @@ function balanceGrids() {
   });
   grids.forEach((grid, i) => grid.style.setProperty('--columns', columns[i]));
 }
+// Reserve the grid positions, but only build controls and canvases near the viewport.
 const visibility = new IntersectionObserver(entries => {
-  for (const {target, isIntersecting} of entries) {
-    const chart = observers.get(target);
-    if (!chart) continue;
-    chart.visible = isIntersecting;
-    if (isIntersecting && chart.redraw) chart.sync.emphasize?.();
-    if (isIntersecting && !chart.redraw) {
-      chart.redraw = chart.mount();
-      chart.redraw?.();
-      resize.observe(target);
+  for (const {target: card, isIntersecting} of entries) {
+    if (!card.isConnected) continue;
+    const chart = observers.get(card);
+    if (isIntersecting && !chart) {
+      mounts.get(card)();
+    } else if (!isIntersecting && chart && dragging !== card && !card.matches('.moving, :focus-within')) {
+      resize.unobserve(card);
+      chart.controller?.abort();
+      observers.delete(card);
+      card.ondrop = card.ondragover = card.ondragleave = null;
+      card.replaceChildren();
     }
   }
-}, { rootMargin: '150px' });
+}, { root: $('main'), rootMargin: '350px 0px' });
 
 let expandedId, dragging, highlighted, locked;
 export function highlightRuns(ids) {
   highlighted = ids?.length ? new Set(ids) : null;
   for (const chart of observers.values()) {
-    if (chart.visible) chart.sync.emphasize?.();
+    chart.sync.emphasize?.();
   }
 }
 export function unlockCursor() {
@@ -62,6 +66,7 @@ export function resetZoom() {
   zooms.clear();
 }
 export function clearCharts() {
+  dragging = null;
   resize.disconnect();
   visibility.disconnect();
   for (const chart of observers.values()) chart.controller?.abort();
@@ -99,7 +104,7 @@ function syncFor(axis, enabled, id) {
     publish(value) {
       if (!enabled) return;
       for (const chart of observers.values()) {
-        if (chart.visible && chart.axis === axis && chart.sync !== this) chart.sync.receive(value);
+        if (chart.axis === axis && chart.sync !== this) chart.sync.receive(value);
       }
     },
     receive(value) { receiver?.(value); },
@@ -157,8 +162,6 @@ function makeDraggable(handle, item, source, drop) {
 
 function panelSize(card, view, panel, change) {
   const size = view.sizes[panel.id] || {};
-  if (size.wide) card.classList.add('wide');
-  if (size.height) card.style.setProperty('--plot-height', size.height + 'px');
   const grip = element('div', 'size-grip');
   grip.title = t('Drag to resize · Double-click to reset');
   grip.ondblclick = () => {
@@ -172,7 +175,7 @@ function panelSize(card, view, panel, change) {
     const initial = card.querySelector('.plot').clientHeight;
     const startX = event.clientX, startY = event.clientY;
     const wasWide = !!size.wide;
-    dragging = 'resize';
+    dragging = card;
     grip.onpointermove = e => {
       const widthChange = e.clientX - startX;
       if (Math.abs(widthChange) > 32) {
@@ -284,8 +287,22 @@ export function dashboard(view, runs, selected, automatic, query, change, folds)
   }
 
   function cardFor(panel, large = false) {
-    const spec = resolved(panel);
     const card = element('article','card metric-card');
+    if (!large) {
+      card.id = 'panel-' + panel.id;
+      const size = view.sizes[panel.id];
+      if (size?.wide) card.classList.add('wide');
+      if (size?.height) card.style.setProperty('--plot-height', size.height + 'px');
+      mounts.set(card, () => populate(card, panel, false));
+      visibility.observe(card);
+    } else {
+      populate(card, panel, true);
+    }
+    return card;
+  }
+
+  function populate(card, panel, large) {
+    const spec = resolved(panel);
     const top = element('div','cardtop');
     const title = element('span','title',spec.title);
     title.title = spec.ys.join(', ') || spec.regex || spec.title;
@@ -303,7 +320,6 @@ export function dashboard(view, runs, selected, automatic, query, change, folds)
     const range = zooms.get(panel.id);
     if (range) top.append(button('reset',t('Reset zoom'),() => zoom(spec,null)));
     if (!large) {
-      card.id = 'panel-' + panel.id;
       top.append(button('edit',t('Edit {0}', spec.title),() => edit(panel)));
       top.append(button('expand',t('Expand {0}', spec.title),() => {
         expandedId = panel.id;
@@ -356,7 +372,6 @@ export function dashboard(view, runs, selected, automatic, query, change, folds)
     const sync = syncFor(axis, allSettings.syncHover, spec.id);
     function mount() {
       if (!range || badge.hidden || spec.xExpr) return draw(selected);
-      const chart = observers.get(canvas);
       chart.controller = new AbortController();
       const { signal } = chart.controller;
       badge.textContent = t('Loading detail…');
@@ -386,9 +401,10 @@ export function dashboard(view, runs, selected, automatic, query, change, folds)
         area.replaceChildren(element('div','chart-message',error.message));
       }
     }
-    observers.set(canvas, { axis, sync, mount });
-    visibility.observe(canvas);
-    return card;
+    const chart = { axis, sync };
+    observers.set(card, chart);
+    chart.redraw = mount();
+    resize.observe(card);
   }
 
   function sectionSettings(name, parent) {

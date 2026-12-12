@@ -5,6 +5,7 @@ const { spawn } = require('node:child_process');
 function launch(context, paths, onExit) {
   const configured = vscode.workspace.getConfiguration('trainViewer').get('pythonPath')?.trim();
   const entry = context.asAbsolutePath('launch.py');
+  const flags = context.extensionMode === vscode.ExtensionMode.Development ? ['-I'] : ['-I', '-S'];
   const defaults = process.platform === 'win32' ? [['py', '-3'], ['python']] : [['python3'], ['python']];
   const candidates = configured ? [[configured]] : defaults;
   let active;
@@ -13,7 +14,7 @@ function launch(context, paths, onExit) {
 
   function start([command, ...args]) {
     return new Promise((resolve, reject) => {
-      const child = spawn(command, [...args, '-I', '-S', '-B', entry, '--', ...paths], {
+      const child = spawn(command, [...args, ...flags, '-B', entry, '--', ...paths], {
         cwd: context.extensionPath, windowsHide: true,
       });
       active = child;
