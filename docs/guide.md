@@ -9,7 +9,7 @@ Open the [six-run demo](../README.md#try-it-with-six-offline-runs) or a folder o
 | Goal | Action |
 | --- | --- |
 | Resize the sidebar | Drag its right edge or focus the divider and use the arrow keys. Double-click to reset. |
-| Select runs | Use the checkbox above the list to select or clear all visible runs. A dash means some runs are selected. |
+| Select runs | Click the count next to **Runs** to select or clear all runs in the current list. |
 | Find a run | Search by name, path, group or tag. Filter by `seed` or another configuration field. Pinned runs stay visible when you filter. Hover over a name to inspect details, pin the run or edit its display name, group and tags. |
 | Trace one curve | Hover over a run or legend to highlight it across charts. Click a name to hide or show it. Double-click to see it alone and double-click again to restore the previous selection. |
 | Compare seeds | Choose **Group → Run name**. Use **Display → Chart options** to select mean, median, min or max and a band showing standard deviation, standard error or the full range. |
@@ -22,7 +22,7 @@ Open the [six-run demo](../README.md#try-it-with-six-offline-runs) or a folder o
 2. For the demo, set X to `tokens` and choose `train/loss` and `validation/loss` for Y. The regex `/loss$` matches both. To plot the gap, clear the regex, select only `validation/loss` and enter `y - ${train/loss}` as the Y expression.
 3. Drag the handle to move the chart within or between sections. Resize it from the bottom right. Use the view menu to duplicate a dashboard before trying a different layout.
 
-**Auto** uses W&B `define_metric` rules when the runs share a compatible X axis. Otherwise it uses step. You can set the X axis to step, relative time, wall time or another metric.
+Open **X** in the Metrics toolbar to search for a metric or choose step, relative time or wall time. **Auto** uses a shared W&B `define_metric` axis when available and falls back to step.
 
 ### Navigate the metric tree
 

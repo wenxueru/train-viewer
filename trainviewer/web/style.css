@@ -61,7 +61,7 @@ h2 { font-size: 16px; margin: 0; letter-spacing: -.3px; font-weight: 650 }
 .count,kbd,output { font-size: 12px; font-weight: 500; background: var(--mute); color: var(--sub); padding: 1px 7px; border-radius: 6px }
 .count { font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--label); background: color-mix(in srgb, var(--border) 58%, transparent); padding: 1px 7px }
 .link { font-size: 12.5px; color: var(--brand); padding: 3px }
-.search,select { border: 1px solid var(--border); background: var(--panel); color: var(--sub); border-radius: 7px; font-size: 13px; height: 34px; padding: 0 10px; min-width: 0 }
+.search,select,#quick button { border: 1px solid var(--border); background: var(--panel); color: var(--sub); border-radius: 7px; font-size: 13px; height: 34px; padding: 0 10px; min-width: 0 }
 .search:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--tint) }
 .search svg { width: 15px }
 .search input { border: 0; outline: 0; background: none; color: var(--ink); flex: 1; width: 100%; padding: 0 }
@@ -101,7 +101,10 @@ main { container-type: inline-size; flex: 1; min-width: 0; overflow: auto; paddi
 kbd { font-family: inherit; font-size: 11px; border: 1px solid var(--border); padding: 0 5px; border-radius: 4px; background: var(--page) }
 #chartTools { display: flex; flex: none; align-items: center; gap: 10px; white-space: nowrap }
 #quick .row { margin: 0 4px 0 0; gap: 8px; font-size: 13px; color: var(--label); font-weight: 500 }
-#quick select { width: 124px; height: 34px; text-overflow: ellipsis; padding-inline: 8px }
+#quick button { width: 124px; justify-content: space-between; padding-inline: 9px; color: var(--ink); font-weight: 500 }
+#quick button:is(:hover,[aria-expanded=true]) { border-color: var(--brand) }
+#quick button span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+#quick button svg { width: 14px; height: 14px; color: var(--sub) }
 #display { height: 34px; padding: 0 11px; background: var(--panel); border: 1px solid var(--border); color: var(--label); font-size: 13px; border-radius: 8px }
 #display:hover { color: var(--brand); border-color: var(--brand) }
 .group { margin: 0; min-width: 0; color: var(--ink); font-size: 15px; font-weight: 600; padding: 0; height: 24px }
@@ -188,21 +191,47 @@ dialog .plot { height: 68vh }
 #expanded .cardtop { padding-right: 46px }
 .chart-message,.new-slot { display: grid; place-items: center; text-align: center; height: 100%; color: var(--sub); font-size: 13px; overflow-wrap: anywhere }
 .new-slot { border: 1px dashed var(--border); min-height: 86px; border-radius: 10px; background: var(--panel) }
-#menu { position: fixed; z-index: 30; display: grid; max-height: calc(100dvh - 18px); overflow-y: auto; width: min(216px,95vw); border: 1px solid var(--border); box-shadow: var(--floating); padding: 5px; border-radius: 10px; background: var(--panel) }
-#menu button { padding: 7px 10px; color: var(--label); font-size: 13px; text-align:left; justify-content: space-between; overflow-wrap: anywhere }
-#menu .selected { color: var(--brand); font-weight: 600 }
-.menu-heading { font-size: 12px; padding: 6px 10px 4px; color: var(--sub) }
+#menu {
+  position: fixed; z-index: 30; display: flex; flex-direction: column; max-height: calc(100dvh - 18px);
+  width: 216px; max-width: calc(100vw - 14px); background: var(--panel); border: 1px solid var(--border);
+  box-shadow: var(--floating); padding: 5px; border-radius: 10px;
+}
+#menu .search { flex: none; margin: 3px 3px 5px; background: var(--page) }
+.menu-items { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin }
+#menu button { width: 100%; padding: 6px 10px; color: var(--label); font-size: 13px; text-align: left; justify-content: space-between; overflow-wrap: anywhere }
+#menu [aria-checked=true] { color: var(--brand); background: var(--tint); font-weight: 600 }
+#menu button svg { width: 15px; height: 15px; stroke-width: 2.4 }
+#menu button:focus-visible { outline-offset: -2px }
+.menu-heading { font-size: 12px; font-weight: 600; padding: 6px 10px 4px; color: var(--sub) }
 .menu-heading:not(:first-child) { border-top: 1px solid var(--line); margin-top: 5px; padding-top: 10px }
 #action { width: min(348px,94vw); padding: 18px 22px }
 #fields { margin: 16px 0 22px; overflow-wrap: anywhere }
 #fields .link { padding: 10px 0 0 }
 .name-field { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font: inherit; background:var(--page) }
+@supports (appearance: base-select) {
+  select,select::picker(select) { appearance: base-select }
+  select { display: inline-flex; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  select:is(:hover,:open) { border-color: var(--brand) }
+  select::picker(select) {
+    padding: 5px; margin-block: 5px; max-width: min(420px,95vw); max-height: min(420px,60vh);
+    background: var(--panel); color: var(--label); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: var(--floating); font: 500 13px/1.5 system-ui,sans-serif; scrollbar-width: thin;
+  }
+  select::picker-icon {
+    content: ''; flex: none; width: 6px; height: 6px; margin: 0 3px 3px auto;
+    border: solid var(--sub); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+  }
+  select option { padding: 6px 10px; border-radius: 6px; white-space: normal; overflow-wrap: anywhere }
+  select option:hover { color: var(--ink); background: var(--mute) }
+  select option:checked { color: var(--brand); background: var(--tint); font-weight: 600 }
+  select option::checkmark { order: 1; margin-left: auto }
+}
 .actions { display: flex; justify-content: flex-end; gap: 14px }
 #content { min-width: 0 }
 @container (max-width: 760px) {
   .toolbar { gap: 9px }
   .toolbar .search { flex-basis: 154px }
-  #quick select { width: 92px }
+  #quick button { width: 92px }
   #chartTools { gap: 7px }
   kbd { display: none }
 }
@@ -217,7 +246,7 @@ dialog .plot { height: 68vh }
   .toolbar .search { flex: 1 1 auto; padding-inline: 7px; gap: 4px }
   .toolbar .source { max-width: 46%; flex: none }
   #quick .row { gap: 4px; margin: 0 }
-  #quick select { width: 23cqw; padding-inline: 4px }
+  #quick button { width: 23cqw; padding-inline: 4px }
 }
 @media (max-width: 1180px) {
   :root { --side: 246px; --gap: 13px }

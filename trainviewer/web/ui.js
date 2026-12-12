@@ -47,58 +47,141 @@ export function button(symbol, title, action) {
 }
 
 let anchor;
-function dismiss() {
-  $('#menu').hidden = true;
+export function dismissMenu() {
+  if (!anchor) return;
+  const menu = $('#menu');
+  menu.hidden = true;
+  menu.replaceChildren();
+  if (anchor.hasAttribute('aria-haspopup')) anchor.setAttribute('aria-expanded', 'false');
   anchor = null;
 }
 export function initUI() {
   for (const node of document.querySelectorAll('[data-icon]')) node.innerHTML = icon(node.dataset.icon);
   const menu = $('#menu');
-  document.addEventListener('pointerdown', event => {
-    if (!menu.contains(event.target) && !anchor?.contains(event.target)) dismiss();
-  });
+  function outside(event) {
+    if (!menu.contains(event.target) && !anchor?.contains(event.target)) dismissMenu();
+  }
+  document.addEventListener('pointerdown', outside);
+  document.addEventListener('focusin', outside);
   document.addEventListener('keydown', event => {
-    if (menu.hidden) return;
-    if (event.key === 'Escape') {
-      anchor?.focus();
-      dismiss();
+    if (!anchor || event.isComposing) return;
+    if (event.key === 'Escape' || event.key === 'Tab') {
+      if (event.key === 'Escape') event.preventDefault();
+      anchor.focus({ preventScroll: true });
+      dismissMenu();
+      return;
     }
+    if (!menu.contains(event.target)) return;
+    const search = menu.querySelector('input');
+    const list = menu.querySelector('[role=menu]');
+    if (event.target === search) {
+      if (!['Enter', 'ArrowDown', 'ArrowUp'].includes(event.key)) return;
+      event.preventDefault();
+      const current = !search.value.trim() && list.querySelector('[aria-checked=true]');
+      const first = current || list.querySelector('button');
+      if (event.key === 'Enter') first?.click();
+      else if (event.key === 'ArrowDown') first?.focus();
+      else list.querySelector('button:last-child')?.focus();
+      return;
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const items = [...list.querySelectorAll('button')];
+    const index = items.indexOf(event.target);
+    const next = {
+      ArrowDown: items[index + 1] || items[0],
+      ArrowUp: items[index - 1] || search || items.at(-1),
+      Home: items[0], End: items.at(-1),
+    };
+    next[event.key].focus();
   });
-  window.addEventListener('resize', dismiss);
-  $('main').addEventListener('scroll', dismiss);
+  window.addEventListener('resize', dismissMenu);
+  $('main').addEventListener('scroll', dismissMenu);
+  $('aside').addEventListener('scroll', dismissMenu);
 }
 
-export function popup(node, items) {
-  if (anchor === node) return dismiss();
+export function popup(node, items, { alignTo, search, width } = {}) {
+  if (anchor === node) return dismissMenu();
+  dismissMenu();
   const menu = $('#menu');
   anchor = node;
-  menu.replaceChildren();
-  for (const entry of items) {
-    if (!entry) continue;
-    if (typeof entry === 'string') {
-      menu.append(element('div', 'menu-heading', entry));
-      continue;
+  if (node.hasAttribute('aria-haspopup')) node.setAttribute('aria-expanded', 'true');
+  const list = element('div', 'menu-items');
+  list.setAttribute('role', 'menu');
+  list.setAttribute('aria-label', node.getAttribute('aria-label') || node.title);
+
+  function render(query = '') {
+    const fragment = document.createDocumentFragment();
+    let heading;
+    for (const entry of items) {
+      if (!entry) continue;
+      if (typeof entry === 'string') {
+        heading = entry;
+        continue;
+      }
+      const [title, fn, checked] = entry;
+      if (query && !title.toLowerCase().includes(query)) continue;
+      if (heading) {
+        fragment.append(element('div', 'menu-heading', heading));
+        heading = null;
+      }
+      const item = element('button', '', title);
+      item.setAttribute('role', checked == null ? 'menuitem' : 'menuitemradio');
+      if (checked != null) item.setAttribute('aria-checked', checked);
+      if (checked) item.insertAdjacentHTML('beforeend', icon('check'));
+      item.onclick = () => {
+        dismissMenu();
+        fn();
+      };
+      fragment.append(item);
     }
-    const [title, fn, checked] = entry;
-    const item = element('button', '', title);
-    item.setAttribute('role', 'menuitem');
-    if (checked) {
-      item.classList.add('selected');
-      const check = element('span', '');
-      check.innerHTML = icon('check');
-      item.append(check);
-    }
-    item.onclick = () => {
-      dismiss();
-      fn();
-    };
-    menu.append(item);
+    if (!fragment.childElementCount) fragment.append(element('div', 'menu-heading', t('No matches')));
+    list.replaceChildren(fragment);
+    list.scrollTop = 0;
   }
+
+  let input;
+  if (search) {
+    const field = element('label', 'search');
+    field.innerHTML = icon('search');
+    input = element('input');
+    input.type = 'search';
+    input.placeholder = search;
+    input.setAttribute('aria-label', search);
+    input.oninput = () => render(input.value.trim().toLowerCase());
+    field.append(input);
+    menu.append(field);
+  }
+  menu.append(list);
+  render();
   menu.hidden = false;
-  const box = node.getBoundingClientRect();
-  menu.style.left = Math.max(6, Math.min(box.right, innerWidth - 8) - menu.offsetWidth) + 'px';
+  const box = (alignTo || node).getBoundingClientRect();
+  const available = Math.max(150, innerHeight - box.bottom - 14);
+  menu.style.maxHeight = alignTo || search ? Math.min(alignTo ? 504 : 468, available) + 'px' : '';
+  menu.style.width = alignTo ? Math.min(box.width + 8, 300) + 'px' : width || '';
+  const left = alignTo ? box.left - 4 : box.right - menu.offsetWidth;
+  menu.style.left = Math.max(6, Math.min(left, innerWidth - menu.offsetWidth - 8)) + 'px';
   menu.style.top = Math.max(6, Math.min(box.bottom + 5, innerHeight - menu.offsetHeight - 8)) + 'px';
-  menu.querySelector('button')?.focus({ preventScroll: true });
+  const current = list.querySelector('[aria-checked=true]') || list.querySelector('button');
+  (input || current)?.focus({ preventScroll: true });
+  current?.scrollIntoView({ block: 'nearest' });
+}
+
+export function choiceMenu(node, sections, current, select, options) {
+  const items = [];
+  let found = false;
+  for (const [heading, entries] of sections) {
+    if (!entries.length) continue;
+    items.push(heading);
+    for (const [key, label] of entries) {
+      const checked = key === current;
+      found ||= checked;
+      items.push([label, () => select(key, label), checked]);
+    }
+  }
+  // A saved field can be absent until more logs arrive.
+  if (!found && current) items.unshift([current, () => select(current, current), true]);
+  popup(node, items, options);
 }
 
 export function promptAction(title, confirm, field, save) {
@@ -191,7 +274,32 @@ export function controls(container, values, keys, onChange, targets = {}) {
     select('range', t('Shading'), [['stddev',t('Std dev')],['stderr',t('Std error')],['minmax',t('Min / max')],['none',t('None')]]);
   }
   const axes = [['@auto',t('Auto')],['step',t('Step')],['time',t('Relative time')],['wall',t('Wall time')]];
-  select('x', targets.x ? 'X' : t('X-axis'), axes.concat(keys.map(k => [axes.some(a => a[0] === k) ? 'metric:' + k : k,k])));
+  const metrics = keys.map(key => [axes.some(([id]) => id === key) ? 'metric:' + key : key, key]);
+  if (targets.x) {
+    const label = element('span');
+    const trigger = element('button');
+    trigger.setAttribute('aria-haspopup', 'menu');
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.append(label);
+    trigger.insertAdjacentHTML('beforeend', icon('down'));
+    function showAxis(text) {
+      label.textContent = trigger.title = text;
+      trigger.setAttribute('aria-label', t('X-axis') + ' · ' + text);
+    }
+    const selected = axes.find(([id]) => id === values.x) || metrics.find(([id]) => id === values.x);
+    showAxis(selected?.[1] ?? values.x);
+    trigger.onclick = () => choiceMenu(trigger, [[t('X-axis'), axes], [t('Metrics'), metrics]], values.x,
+      (value, text) => {
+        trigger.focus({ preventScroll: true });
+        if (values.x === value) return;
+        values.x = value;
+        showAxis(text);
+        onChange('x', value);
+      }, { search: t('Search X-axis options'), width: '380px' });
+    row('X', trigger, targets.x);
+  } else {
+    select('x', t('X-axis'), axes.concat(metrics));
+  }
   select('smoothing', t('Smoothing'), [['twema','TWEMA'],['ema','EMA'],['running',t('Running average')],['gaussian',t('Gaussian')],['none',t('None')]]);
   const strength = element('label','strength');
   const slider = element('input','');

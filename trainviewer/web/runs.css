@@ -1,11 +1,10 @@
 .runs { display: flex; flex-direction: column; height: 100%; padding: 19px 16px 0 }
 .runs .heading { gap: 7px; padding: 0 2px }
 .runs .search { margin: 15px 0 7px; background: var(--page); flex-shrink: 0 }
-.run-selection {
-  display: flex; align-items: center; gap: 9px; margin: 8px -8px 0; padding: 9px 7px 5px;
-  border-top: 1px solid var(--line); font-size: 12px; font-weight: 500; color: var(--label); cursor: pointer;
-}
-.run-selection:hover { color: var(--brand) }
+#runCount:disabled { cursor: default }
+#runCount:enabled:is(:hover,:focus-visible) { color: var(--brand); background: var(--tint) }
+.count-hint { visibility: hidden; color: var(--sub); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#runCount:enabled:is(:hover,:focus-visible) + .count-hint { visibility: visible }
 .run-tools,.run-item,.run-group,.run-actions,.run-pair,.run-comparison,.run-comparison label,.run-applied {
   display: flex;
   align-items: center;
@@ -15,28 +14,26 @@
 .run-symbol svg { width: 16px; height: 16px }
 .run-tools { justify-content: space-between; gap: 0 }
 .run-tools > button.icon:last-child { width: 25px; padding: 4px }
-.run-tools > :is(button,label) { white-space: nowrap }
-.run-tools > :is(button,label):not(:last-child) { padding-inline: 4px }
+.run-tools > button:not(:last-child) { padding-inline: 4px }
 .run-item [aria-pressed=true].icon { color: var(--brand) }
 .run-item [aria-pressed=true].icon svg { fill: var(--mute) }
 .pin-label { margin: 0 7px 2px; color: var(--sub); font-size: 11px; font-weight: 600 }
 .pin-divider { border-top: 1px solid var(--line); margin: 5px 0 }
 .color-rule::before { content: ''; width: 24px; height: 5px; border-radius: 3px; flex: none; background: linear-gradient(90deg,#007fc2,#7a42d3,#d43e29) }
-.run-tools button, .run-tools label {
-  position: relative; display: flex; align-items: center; justify-content: center;
+.run-tools button {
+  white-space: nowrap; justify-content: center;
   width: auto; height: 30px; gap: 4px; color: var(--label); font-size: 12px;
   font-weight: 500; padding: 0 6px; border-radius: 5px;
 }
-.run-tools label:hover, .run-tools button:hover, .run-tools .active { color: var(--brand); background: var(--mute) }
-.run-tools label:focus-within { outline: 2px solid var(--brand) }
-.run-tools select { position: absolute; inset: 0; opacity: 0; width: 100% }
+.run-tools button:hover { color: var(--brand); background: var(--mute) }
+.run-tools :is(.active,[aria-expanded=true]) { color: var(--brand); background: var(--tint) }
 .run-applied { flex-wrap: wrap }
 .run-applied:not(:empty) { margin-top: 9px }
 .run-chip { min-width: 0; max-width: 100%; background: var(--mute); color: var(--brand); padding: 2px 6px; font-size: 12px; gap: 4px }
 .run-chip span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .run-chip svg { width: 12px; height: 12px }
 #runs {
-  flex: 1; min-height: 72px; margin: 0 -8px; padding-block: 2px 8px; overflow-y: auto;
+  flex: 1; min-height: 72px; margin: 8px -8px 0; border-top: 1px solid var(--line); padding-block: 5px 8px; overflow-y: auto;
   overscroll-behavior: contain;
 }
 .run-item.nested { padding-left: 19px }
@@ -115,7 +112,7 @@
 .run-notice { color: var(--sub); font-size: 13px; padding: 0 8px }
 .run-group { gap: 3px; padding-left: 7px; margin-top: 5px; border-top: 1px solid var(--line) }
 .run-group:first-child { border-top: 0; margin-top: 0 }
-.run-selection > input, .run-group > input { margin: 0; width: 15px; height: 15px; flex-shrink: 0 }
+.run-group > input { margin: 0; width: 15px; height: 15px; flex-shrink: 0 }
 .run-group-name { min-width: 0; flex: 1; color: var(--ink); gap: 5px; padding: 7px 4px }
 .run-group-name .run-symbol { margin-left: auto }
 .run-group-name[aria-expanded="false"] svg { transform: rotate(-90deg) }

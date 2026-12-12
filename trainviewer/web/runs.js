@@ -1,4 +1,4 @@
-import { element as el, icon as svgIcon } from './ui.js';
+import { element as el, icon as svgIcon, choiceMenu } from './ui.js';
 import { locale, t } from './i18n.js';
 import { defaultStyle, light, patterns, lineStyle, lineSample } from './line-style.js';
 import { groupName, groupStyles } from './series.js';
@@ -499,8 +499,11 @@ export function sidebar(container, runs, state, onChange, highlight) {
     ? [active.selectionStart, active.selectionEnd] : null;
   const scroll = container.querySelector('#runs')?.scrollTop ?? 0;
   const heading = el('div', 'heading');
-  const count = el('span', 'count');
-  heading.append(el('h2', '', t('Runs')), count);
+  const count = el('button', 'count');
+  count.id = 'runCount';
+  const countHint = el('span', 'count-hint');
+  countHint.setAttribute('aria-hidden', 'true');
+  heading.append(el('h2', '', t('Runs')), count, countHint);
   const search = el('label', 'search');
   const query = input(t('Filter runs'), state.runQuery || '', 'search');
   query.id = 'findRun';
@@ -509,24 +512,35 @@ export function sidebar(container, runs, state, onChange, highlight) {
   search.append(icon('search'), query);
 
   const groups = fieldGroups(runs);
-  const fields = groups[0][1].filter(([key]) => ['name', 'group', 'tags', 'state', 'format', 'host'].includes(key));
-  const group = choices(t('Group by'), [['', t('Group by')], ['all', t('All runs')], ...fields, groups[1]], state.groupBy);
-  group.title = t('Group runs by field');
-  group.onchange = () => {
-    state.groupBy = group.value;
+  function setGrouping(key) {
+    state.groupBy = key;
     state.foldedRunGroups = [];
-    onChange();
-  };
+  }
+  function openGrouping() {
+    const fields = groups[0][1].filter(([key]) => ['name', 'group', 'tags', 'state', 'format', 'host'].includes(key));
+    const options = [['', t('No grouping')], ['all', t('All runs')], ...fields];
+    choiceMenu(group, [[t('Group by'), options], groups[1]], state.groupBy, key => {
+      if (key !== state.groupBy) {
+        setGrouping(key);
+        onChange();
+      }
+      container.querySelector('#groupRuns').focus({ preventScroll: true });
+    }, { alignTo: toolbar, search: groups[1][1].length > 8 && t('Search fields') });
+  }
   const sort = button(t('Sort runs'), () => sortDialog(groups, state, onChange), 'sort');
   const filter = button(t('Filter conditions'), () => filterDialog(groups, state, onChange), 'filter');
   const toolbar = el('div', 'run-tools');
-  const groupControl = el('label', state.groupBy ? 'active' : '');
-  groupControl.append(icon('group'), t('Group'), group);
+  const group = button(t('Group runs by field'), openGrouping, 'group');
+  group.id = 'groupRuns';
+  group.setAttribute('aria-haspopup', 'menu');
+  group.setAttribute('aria-expanded', 'false');
+  group.classList.toggle('active', !!state.groupBy);
+  group.append(t('Group'));
   filter.append(t('Filter'));
   sort.append(t('Sort'));
   const palette = button(t('Color by'), () => colorDialog(groups, state, onChange), 'palette');
   palette.classList.toggle('active', !!state.colorBy);
-  toolbar.append(filter, groupControl, sort, palette);
+  toolbar.append(filter, group, sort, palette);
 
   const activeRules = el('div', 'run-applied');
   function chip(label, remove) {
@@ -543,10 +557,8 @@ export function sidebar(container, runs, state, onChange, highlight) {
     chip(t('Solo · {0}', run?.displayName || state.solo), () => { delete state.solo; });
   }
   if (state.groupBy) {
-    chip(t('By {0}', group.selectedOptions[0].text), () => {
-      state.groupBy = '';
-      state.foldedRunGroups = [];
-    });
+    const label = state.groupBy === 'all' ? t('All runs') : fieldTitle(state.groupBy);
+    chip(t('By {0}', label), () => setGrouping(''));
   }
   if (state.colorBy) {
     const { field, stat } = state.colorBy;
@@ -562,41 +574,38 @@ export function sidebar(container, runs, state, onChange, highlight) {
     chip(fieldTitle(field) + ' ' + t(operators[op]) + suffix, () => state.runFilters.splice(index, 1));
   });
 
-  const selectionRow = el('label', 'run-selection');
-  const selectAll = el('input');
-  selectAll.type = 'checkbox';
-  const selectionLabel = el('span');
-  selectionRow.append(selectAll, selectionLabel);
   const list = el('div');
   list.id = 'runs';
   const hint = el('div', 'run-hint');
   hint.hidden = true;
   list.onscroll = () => { hint.hidden = true; };
-  container.replaceChildren(heading, search, toolbar, activeRules, selectionRow, list, hint);
+  container.replaceChildren(heading, search, toolbar, activeRules, list, hint);
   const hidden = hiddenRuns(runs, state);
   const folded = new Set(state.foldedRunGroups);
   const styles = groupStyles(runs, state.groupBy, state.groupColors, state.groupLines);
   const pending = pendingClicks.get(state) ?? { ids: new Set() };
-  function applySelection(items, checked) {
+  function applySelection(items = [], checked) {
+    // Bulk changes leave the saved selection outside the group or filter intact.
+    const target = items.length && state.solo ? new Set(state.hidden) : hidden;
     clearTimeout(pending.timer);
     pendingClicks.delete(state);
     for (const id of pending.ids) {
-      if (hidden.has(id)) hidden.delete(id);
-      else hidden.add(id);
+      if (hidden.has(id)) target.delete(id);
+      else target.add(id);
     }
     pending.ids.clear();
     for (const r of items) {
-      if (checked) hidden.delete(r.id);
-      else hidden.add(r.id);
+      if (checked) target.delete(r.id);
+      else target.add(r.id);
     }
     delete state.solo;
-    state.hidden = [...hidden];
+    state.hidden = [...target];
   }
   function toggle(items, checked) {
     applySelection(items, checked);
     onChange();
   }
-  pending.commit = () => toggle([]);
+  pending.commit = toggle;
   function runRow(run, nested) {
     const row = el('div', nested ? 'run-item nested' : 'run-item');
     const dot = styleButton(run.displayName, run, false, (field, value) => {
@@ -612,7 +621,7 @@ export function sidebar(container, runs, state, onChange, highlight) {
     function solo() {
       pendingClicks.delete(state);
       pending.ids.delete(run.id);
-      if (pending.ids.size) applySelection([]);
+      if (pending.ids.size) applySelection();
       if (state.solo === run.id) delete state.solo;
       else state.solo = run.id;
       onChange();
@@ -621,9 +630,9 @@ export function sidebar(container, runs, state, onChange, highlight) {
     label.onclick = event => {
       clearTimeout(pending.timer);
       if (event.detail === 2 || event.altKey) return solo();
-      if (!event.detail) return toggle([run], hidden.has(run.id));
       if (pending.ids.has(run.id)) pending.ids.delete(run.id);
       else pending.ids.add(run.id);
+      if (!event.detail) return pending.commit();
       pendingClicks.set(state, pending);
       pending.timer = setTimeout(() => pending.commit(), 280);
     };
@@ -701,12 +710,15 @@ export function sidebar(container, runs, state, onChange, highlight) {
     const { items, error } = filterRuns(runs, state);
     const selected = items.filter(run => !hidden.has(run.id)).length;
     count.textContent = selected + '/' + runs.length;
+    const allSelected = selected === items.length;
+    const filtered = items.length !== runs.length;
+    countHint.textContent = filtered
+      ? t(allSelected ? 'Clear matches' : 'Select matches')
+      : t(allSelected ? 'Deselect all' : 'Select all');
+    count.disabled = !items.length;
+    count.setAttribute('aria-label', items.length ? countHint.textContent : t('Runs'));
     count.title = t('{0} selected · {1} matching · {2} total', selected, items.length, runs.length);
-    selectionRow.hidden = !items.length;
-    selectionLabel.textContent = items.length === runs.length ? t('Select all') : t('Select all matching runs');
-    selectAll.checked = selected > 0 && selected === items.length;
-    selectAll.indeterminate = selected > 0 && selected < items.length;
-    selectAll.onchange = () => toggle(items, selectAll.checked);
+    count.onclick = () => toggle(items, !allSelected);
     const grouped = new Map();
     const pinned = items.filter(run => run.pinned);
     for (const run of items) {
@@ -745,6 +757,8 @@ export function sidebar(container, runs, state, onChange, highlight) {
   if (selection) {
     query.focus({ preventScroll: true });
     query.setSelectionRange(...selection);
+  } else if (active?.id === count.id) {
+    count.focus({ preventScroll: true });
   }
 }
 

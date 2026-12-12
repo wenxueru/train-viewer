@@ -1,6 +1,6 @@
 import { initSidebar } from './sidebar.js';
 import { bindLabels, locale, setLanguage, t } from './i18n.js';
-import { $, element, icon, initUI, popup, askName, promptAction, controls } from './ui.js';
+import { $, element, icon, initUI, popup, dismissMenu, askName, promptAction, controls } from './ui.js';
 import { Workspace, newView, namesOf, autoPanels, buildPanels, sectionTree, expandSection, addSection, metricLevels, setMetricDepth } from './workspace.js';
 import { clearCharts, dashboard, editingLayout, highlightRuns, resetZoom, settings, unlockCursor } from './panels.js';
 import { prepareRuns, visibleRuns, sidebar, compare } from './runs.js';
@@ -218,6 +218,7 @@ function render(scope = 'all') {
   const selected = visibleRuns(items,view);
   const query = search.value.trim();
   if (scope === 'all' || scope === 'live') {
+    dismissMenu();
     $('#viewName').textContent = viewName(view);
     for (const btn of document.querySelectorAll('nav button')) {
       if (btn.dataset.view === view.tab) btn.setAttribute('aria-current', 'page');
@@ -288,6 +289,7 @@ for (const button of document.querySelectorAll('nav button')) {
   };
 }
 document.addEventListener('keydown', event => {
+  if (event.defaultPrevented) return;
   if (event.key === 'Escape' && !$('dialog[open], :popover-open')) unlockCursor();
   if (event.key === '/' && !$('dialog[open]') && !event.target.matches('input,textarea,select,[contenteditable]')) {
     event.preventDefault();
@@ -297,7 +299,7 @@ document.addEventListener('keydown', event => {
 
 function busy() {
   return document.body.classList.contains('resizing-side') || editingLayout() || $('.run-grid th.dragging') || !$('#menu').hidden || $('dialog[open]:not(#expanded, .media-dialog)') ||
-    $(':popover-open') || $(':is(#quick,aside) select:active');
+    $(':popover-open') || $('select:is(:active, :open)');
 }
 async function refresh(manual = false, ready) {
   if (loading || (!manual && busy())) return;
