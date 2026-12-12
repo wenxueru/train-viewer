@@ -1,0 +1,130 @@
+dialog.panel-editor {
+  width: min(620px, 96vw);
+  padding: 0;
+  font-size: 13px;
+  box-shadow: var(--floating);
+  overflow: hidden;
+}
+
+.panel-editor form {
+  display: flex;
+  flex-direction: column;
+  max-height: min(820px, 92dvh);
+}
+
+.panel-editor .pe-head,
+.panel-editor .pe-footer,
+.panel-editor .pe-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.panel-editor .pe-head { padding: 12px 16px 12px 22px; border-bottom: 1px solid var(--border) }
+.panel-editor .pe-head h2 { font-size: 17px }
+.panel-editor .pe-footer { border-top: 1px solid var(--border); padding: 14px 20px }
+.panel-editor .pe-footer button { padding: 7px 14px; white-space: nowrap }
+.panel-editor .pe-footer [type=submit] { background: var(--accent); color: white }
+.panel-editor .pe-footer [type=submit]:hover { background: var(--accent-hover) }
+.panel-editor [role=alert] { color: #cf4444; flex: 1; overflow-wrap: anywhere }
+.dark .panel-editor [role=alert] { color: #ff9393 }
+.panel-editor .pe-fields { padding: 18px 22px 8px; overflow-y: auto; overscroll-behavior: contain }
+.panel-editor .pe-fields > div { margin-bottom: 14px }
+.panel-editor .pe-pair,
+.panel-editor .pe-triple,
+.panel-editor .pe-axis { display: grid; gap: 12px; align-items: end }
+.panel-editor .pe-pair { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.panel-editor .pe-triple { grid-template-columns: 1.25fr 1fr 1fr }
+.panel-editor .pe-axis { grid-template-columns: 1.45fr 1fr 1fr auto }
+
+.panel-editor label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 550;
+  color: var(--label);
+}
+
+.panel-editor input:not([type=radio], [type=checkbox]),
+.panel-editor select {
+  width: 100%;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel);
+  padding: 0 10px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.panel-editor input:focus-visible,
+.panel-editor select:focus-visible { outline: 2px solid var(--brand); outline-offset: -1px }
+.panel-editor input::placeholder { color: var(--sub) }
+.panel-editor input:disabled,
+.panel-editor select:disabled { opacity: .55; background: var(--mute); cursor: auto }
+.panel-editor .pe-check { flex-direction: row; min-height: 34px; align-items: center; cursor: pointer }
+.panel-editor .pe-check input { margin: 0; width: 15px; height: 15px; flex-shrink: 0 }
+
+.panel-editor .pe-types {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 4px;
+  background: var(--mute);
+  padding: 4px;
+  border-radius: 9px;
+}
+
+.panel-editor .pe-types label {
+  position: relative;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 9px 0;
+}
+
+.panel-editor .pe-types input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer }
+.panel-editor .pe-types label:hover { color: var(--brand) }
+.panel-editor .pe-types label:has(:checked) { color: var(--brand); background: var(--panel); box-shadow: 0 1px 4px #16264c19 }
+.panel-editor .pe-types label:has(:focus-visible) { outline: 2px solid var(--brand) }
+
+.panel-editor .pe-picker { border: 1px solid var(--border); border-radius: 8px; margin-top: 4px }
+.panel-editor .pe-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 7px 8px 0 }
+.panel-editor .pe-chips:empty { display: none }
+.panel-editor .pe-chips button {
+  padding: 3px 8px;
+  background: color-mix(in srgb, var(--brand) 10%, var(--panel));
+  color: var(--brand);
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  text-align: left;
+}
+.panel-editor .pe-chips button:hover { background: color-mix(in srgb, var(--brand) 18%, var(--panel)) }
+.panel-editor .pe-picker #pe-find { border: 0; height: 32px }
+.panel-editor .pe-options { max-height: 99px; overflow: auto; color: var(--sub); padding: 4px; border-top: 1px solid var(--line) }
+.panel-editor .pe-options button { color: var(--ink); padding: 5px 7px; width: 100%; font-weight: 400; text-align: left; overflow-wrap: anywhere }
+.panel-editor .pe-options button:focus-visible { outline-offset: -2px }
+.panel-editor details { border-top: 1px solid var(--line); padding: 12px 0 }
+.panel-editor summary { cursor: pointer; font-weight: 550; color: var(--label) }
+.panel-editor summary:hover { color: var(--brand) }
+.panel-editor details > :not(summary) { margin-top: 10px }
+.panel-editor .pe-regex { border: 0; font-size: 12px; padding: 9px 0 0 }
+.panel-editor p { font-size: 12px; color: var(--sub); margin-bottom: 0; overflow-wrap: anywhere }
+.panel-editor code { color: var(--label) }
+
+@media (max-width: 510px) {
+  .panel-editor .pe-types label { flex-direction: column; font-size: 12px; gap: 2px }
+  .panel-editor .pe-pair,
+  .panel-editor .pe-triple { grid-template-columns: 1fr }
+  .panel-editor .pe-axis { grid-template-columns: 1fr 1fr auto; gap: 6px }
+  .panel-editor .pe-axis label:first-child { grid-column: 1 / -1 }
+  .panel-editor .pe-head,
+  .panel-editor .pe-footer,
+  .panel-editor .pe-fields { padding: 12px }
+  .panel-editor .pe-footer { flex-wrap: wrap; justify-content: flex-end }
+  .panel-editor [role=alert]:not(:empty) { flex-basis: 100% }
+}

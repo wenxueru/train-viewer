@@ -1,0 +1,165 @@
+"""Exercise the dashboard over its public loopback endpoints."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
+from http.client import HTTPConnection
+from pathlib import Path
+from unittest.mock import patch
+from urllib.parse import urlsplit
+
+from trainviewer.server import Dashboard
+
+
+class TestDashboard(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name).resolve()
+        state = patch.dict(os.environ, XDG_STATE_HOME=str(root))
+        state.start()
+        self.addCleanup(state.stop)
+        self.roots = [root / "first", root / "second"]
+        for path in self.roots:
+            path.mkdir()
+        self.server = self.serve(self.roots)
+
+    def serve(self, roots):
+        server = Dashboard(roots, 0)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
+        return server
+
+    def request(self, path="/api/workspace", *, server=None, data=None, headers=None):
+        conn = HTTPConnection(*(server or self.server).server_address, timeout=5)
+        try:
+            conn.request("GET" if data is None else "PUT", path, body=data, headers=headers or {})
+            response = conn.getresponse()
+            return response.status, response.headers, response.read()
+        finally:
+            conn.close()
+
+    def test_saved_workspace_is_shared_by_paths_and_rejects_stale_edits(self):
+        other = self.serve(self.roots[::-1])
+        status, headers, body = self.request()
+        self.assertEqual((status, body), (200, b"{}"))
+        options = {"Content-Type": "application/json", "If-Match": headers["ETag"]}
+        with ThreadPoolExecutor(2) as pool:
+            requests = [pool.submit(self.request, server=host, data=data, headers=options)
+                        for host, data in [(self.server, b'{"name":"A"}'), (other, b'{"name":"B"}')]]
+            results = [r.result() for r in requests]
+        self.assertCountEqual([r[0] for r in results], [200, 412])
+        _, saved, body = self.request(server=self.serve(self.roots))
+        self.assertNotEqual(headers["ETag"], saved["ETag"])
+        for _, response, value in results:
+            self.assertEqual((response["ETag"], value), (saved["ETag"], body))
+        self.assertEqual(self.request(server=self.serve(self.roots[:1]))[2], b"{}")
+
+    def test_editor_servers_are_independent_but_reuse_cli(self):
+        root = self.roots[0]
+        project = Path(__file__).resolve().parents[1]
+        env = dict(os.environ, XDG_CACHE_HOME=str(root.parent))
+        processes = ExitStack()
+        self.addCleanup(processes.close)
+
+        def launch(*args):
+            process = subprocess.Popen(
+                [sys.executable, "-B", *args, str(root)], cwd=project, env=env,
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+            )
+            processes.enter_context(process)
+            processes.callback(process.terminate)
+            return process, process.stdout.readline().strip()
+
+        editor = ("-I", "-S", "vscode/launch.py", "--")
+        first, first_port = launch(*editor)
+        second, second_port = launch(*editor)
+        self.assertNotEqual(first_port, second_port)
+        first.stdin.close()
+        self.assertEqual(first.wait(timeout=5), 0)
+        conn = HTTPConnection("127.0.0.1", int(second_port), timeout=5)
+        self.addCleanup(conn.close)
+        conn.request("GET", "/api/runs")
+        self.assertEqual(conn.getresponse().status, 200)
+        second.stdin.close()
+        self.assertEqual(second.wait(timeout=5), 0)
+
+        cli, message = launch("-m", "trainviewer", "--no-browser", "--port", "0")
+        port = urlsplit(message.split()[-1]).port
+        client, shared_port = launch(*editor)
+        self.assertEqual(int(shared_port), port)
+        self.assertEqual(client.wait(timeout=5), 0)
+        self.assertIsNone(cli.poll())
+
+    def test_invalid_edits_and_paths(self):
+        origin = "http://127.0.0.1:" + str(self.server.server_port)
+        headers = {"Content-Type": "application/json", "Origin": origin}
+        self.assertEqual(self.request(data=b"{}", headers=headers)[0], 428)
+        headers["If-Match"] = self.request()[1]["ETag"]
+        self.assertEqual(self.request(data=b"[]", headers=headers)[0], 400)
+        self.assertEqual(self.request(data=b'{"x":NaN}', headers=headers)[0], 400)
+        self.assertEqual(self.request(data=b"{}", headers={**headers, "Origin": "https://other.example"})[0], 403)
+        self.assertEqual(self.request(data=b"{}", headers=headers)[0], 200)
+        self.assertEqual(self.request("/../server.py")[0], 404)
+        self.assertEqual(self.request("/../web/charts.js")[0], 404)
+        self.assertEqual(self.request("/charts.js")[0], 200)
+
+    def test_zoom_recovers_original_points_and_reads_live_log_pages(self):
+        from tensorboard.compat.proto.event_pb2 import Event
+        from tensorboard.compat.proto.summary_pb2 import Summary
+        from tensorboard.summary.writer.record_writer import RecordWriter
+
+        root = self.roots[0]
+        with (root / "events.out.tfevents.test").open("wb") as stream:
+            writer = RecordWriter(stream)
+            for step in range(9000):
+                row = Summary(value=[Summary.Value(tag="loss", simple_value=step % 13),
+                                     Summary.Value(tag="tokens", simple_value=step * 8)])
+                writer.write(Event(step=step, wall_time=1000 + step, summary=row).SerializeToString())
+        run = json.loads(self.request("/api/runs")[2])["runs"][0]
+        sampled = {p[0] for p in run["metrics"]["loss"]}
+        expected = set(range(4000, 4011))
+        self.assertTrue(expected - sampled)
+        for axis, lo, hi in [("step", 4000, 4010), ("time", 4000, 4010),
+                             ("wall", 5000, 5010), ("metric:tokens", 32000, 32080)]:
+            path = f"/api/window?id=first&key=loss&low={lo}&high={hi}&axis={axis}"
+            data = json.loads(self.request(path)[2])
+            self.assertEqual(data["sampled"], [])
+            self.assertEqual(list(data["metrics"]), ["loss"])
+            points = data["metrics"]["loss"]
+            self.assertLess(len(points), 1100)
+            self.assertEqual([(x, y) for x, y, _ in points if x in expected],
+                             [(x, x % 13) for x in sorted(expected)])
+
+        (root / "stdout.log").write_text("training\n" * 501)
+        tail = json.loads(self.request("/api/logs?id=first")[2])
+        self.assertEqual((tail["start"], tail["total"]), (251, 501))
+        oldest = json.loads(self.request("/api/logs?id=first&start=0")[2])
+        self.assertEqual(len(oldest["lines"]), 1)
+        (root / "stderr.log").write_text("Error in layer\n")
+        filtered = json.loads(self.request("/api/logs?id=first&channel=stderr&q=error")[2])
+        self.assertEqual(filtered["lines"], [[502, "stderr", "Error in layer"]])
+
+    def test_media_requests_select_a_step_and_allow_seeking(self):
+        class Run:
+            def media_data(self, tag, index, step):
+                if step is not None:
+                    index = [3, 9].index(step)
+                return {"src": [b"012345", b"abcdef"]}[tag][index], "audio/wav"
+
+        self.server.store.runs["run"] = Run()
+        url = "/api/media?id=run&tag=src&index=0"
+        self.assertEqual(self.request(url)[2], b"012345")
+        self.assertEqual(self.request(url + "&step=9")[2], b"abcdef")
+        self.assertEqual(self.request("/api/image?id=run&tag=src")[2], b"abcdef")
+        status, headers, body = self.request(url, headers={"Range": "bytes=2-4"})
+        self.assertEqual((status, headers["Content-Range"], body), (206, "bytes 2-4/6", b"234"))
+        self.assertEqual(self.request(url, headers={"Range": "bytes=-2"})[2], b"45")
+        self.assertEqual(self.request(url, headers={"Range": "bytes=7-"})[0], 416)
+        self.assertEqual(self.request(url[:-1] + "99")[0], 404)

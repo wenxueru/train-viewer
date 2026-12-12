@@ -1,0 +1,6 @@
+{
+  "description": "View and compare TensorBoard and Weights & Biases training logs locally.",
+  "open": "Open with Train Viewer",
+  "browser": "Train Viewer: Open in Browser",
+  "pythonPath": "Python 3.9+ executable on the workspace host. Leave blank for automatic detection."
+}

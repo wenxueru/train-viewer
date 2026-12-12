@@ -1,0 +1,8 @@
+{
+  "Opening training logs…": "正在打开训练日志…",
+  "Train Viewer stopped unexpectedly. Reopen the logs to restart it.": "Train Viewer 意外停止。请重新打开日志以重启服务。",
+  "Open training logs": "打开训练日志",
+  "Invalid response from Train Viewer.": "Train Viewer 返回的数据无效。",
+  "Train Viewer stopped before startup.": "Train Viewer 在启动完成前已停止。",
+  "Install Python 3.9+ on the workspace host or set trainViewer.pythonPath.": "请在工作区主机上安装 Python 3.9 或更高版本，或设置 trainViewer.pythonPath。"
+}

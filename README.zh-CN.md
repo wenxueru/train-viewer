@@ -1,0 +1,69 @@
+<div align="center">
+  <img src="vscode/icon.png" alt="" width="80" height="80">
+  <h1>Train Viewer</h1>
+  <p><strong>在同一个本地看板里对比 TensorBoard 和 W&amp;B 实验。</strong></p>
+  <p>Python 3.9+ · VS Code 1.85+ · Apache 2.0</p>
+  <p><a href="README.md">English</a> · 简体中文 · <a href="docs/guide.zh-CN.md">使用指南</a></p>
+</div>
+
+![在深色主题下对比六次实验的准确率、梯度范数、学习率和损失曲线](docs/dashboard.zh-CN.png)
+
+选中已有的训练日志，就能在浏览器或 VS Code 里看曲线。开启 **实时** 后，每三秒刷新一次。看板布局保存在本机，原始日志保持不变。查看器只依赖 Python 标准库，无需登录或安装 Docker。
+
+## 打开训练日志
+
+### 浏览器
+
+在项目根目录中，使用 Python 3.9 或更高版本的虚拟环境运行以下命令。
+
+```sh
+python -m pip install .
+trainviewer ./logs
+```
+
+如果已有本地安装包，可用 `python -m pip install dist/trainviewer-0.0.1-py3-none-any.whl` 安装。发布到 PyPI 后，也可以按[快速入门](docs/quickstart.md)中的命令安装。
+
+- **对比多个目录**　运行 `trainviewer ./logs ./wandb`。省略路径时扫描当前目录。
+- **查看远程训练**　在服务器运行 `trainviewer ./logs --no-browser --port 7000`，通过 SSH 转发 7000 端口。按 Ctrl+C 停止服务。
+
+### VS Code
+
+1. 在命令面板运行 **扩展: 从 VSIX 安装…**，选择 `dist/train-viewer.vsix`。从源码安装时，先[构建 VSIX](#构建与测试)。使用 Remote SSH 时，请在远程窗口安装。
+2. 在受信任的工作区打开 `.wandb` 或 `events.out.tfevents.*` 文件。也可以在资源管理器中多选目录，右键选择 **使用 Train Viewer 打开**。
+3. 点击编辑器工具栏的 **Train Viewer: 在浏览器中打开**，即可在浏览器里继续查看同一个看板。
+
+扩展自带查看器。工作区所在主机需有 Python 3.9 或更高版本。如果找不到解释器，在 `trainViewer.pythonPath` 中填写可执行文件路径。
+
+## 用六组离线实验试一试
+
+在项目根目录运行以下命令。建议使用 Python 3.11 安装演示所需的训练工具，并选择一个新目录存放数据。
+
+```sh
+python -m pip install tensorboard wandb numpy pillow
+python scripts/demo.py demo-showcase
+python -m trainviewer demo-showcase
+```
+
+- 选择 **分组 → 实验名称**，查看 `resnet50-augmented` 在三个随机种子下的均值和标准差。
+- 按 `/` 搜索 `loss`，框选曲线上的尖峰，放大查看局部波动。
+- 打开 **对比 → 仅显示差异**，找出实验之间改动过的配置。
+
+[使用指南](docs/guide.zh-CN.md)介绍了自定义图表、指标树、平滑策略、媒体和日志。
+
+## 构建与测试
+
+使用上面的演示环境和 Node.js 22 或更高版本。三个安装包都输出到 `dist/`。`trainviewer/` 包含 Python 命令行工具和看板，`vscode/` 包含扩展及其 npm 依赖。
+
+```sh
+python -m unittest discover -s tests
+node --test tests/*.test.mjs
+python -m pip install build twine
+python -m build
+python -m twine check --strict dist/*.whl dist/*.tar.gz
+npm --prefix vscode ci
+npm --prefix vscode run package
+```
+
+在 VS Code 中按 F5，可以在独立的开发窗口调试扩展。
+
+[Apache 2.0 许可证](LICENSE)

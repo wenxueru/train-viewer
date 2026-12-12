@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Train Viewer</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="charts.css">
+  <link rel="stylesheet" href="runs.css">
+  <link rel="stylesheet" href="editor.css">
+  <link rel="stylesheet" href="media.css">
+  <script src="app.js" type="module"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img src="mark.svg" alt="" width="29" height="29"><span>Train Viewer</span>
+      <button id="toggle" class="icon" title="Toggle sidebar" aria-label="Toggle sidebar" data-icon="panel"></button>
+    </div>
+    <nav>
+      <button data-view="metrics" aria-current="page"><span data-icon="chart"></span>Metrics</button>
+      <button data-view="runs"><span data-icon="grid"></span>Runs</button>
+      <button data-view="table"><span data-icon="table"></span>Compare</button>
+      <button data-view="media"><span data-icon="image"></span>Media</button>
+      <button data-view="logs"><span data-icon="terminal"></span>Logs</button>
+    </nav>
+    <div class="spacer"></div>
+    <button id="views" title="Saved workspace views" aria-haspopup="menu">
+      <span data-icon="layers"></span><span id="viewName">Overview</span><span data-icon="down"></span>
+    </button>
+    <button id="live" title="Pause automatic updates"><i></i><span>Live</span></button>
+    <button id="refresh" class="icon" data-icon="refresh" title="Refresh now" aria-label="Refresh"></button>
+    <div class="utilities">
+      <button id="language" title="切换到中文" aria-label="切换到中文">中文</button>
+      <button id="theme" class="icon" data-icon="moon" title="Switch theme" aria-label="Switch theme"></button>
+    </div>
+  </header>
+  <div id="workspace">
+    <aside>
+      <section class="runs" id="runSidebar"></section>
+    </aside>
+    <main>
+      <div class="toolbar">
+        <div class="source"><span data-icon="folder"></span><span id="source"></span></div>
+        <div class="spacer"></div>
+        <label class="search"><span data-icon="search"></span><input id="findMetric" type="search" aria-label="Search panels" placeholder="Search metrics"><kbd>/</kbd></label>
+        <div id="chartTools">
+          <div id="quick"></div>
+          <button id="display" popovertarget="preferences" title="Display settings" aria-label="Display settings"><span data-icon="sliders"></span><span>Display</span></button>
+          <button id="addPanel" title="Add panel" aria-label="Add panel" class="primary"><span data-icon="plus"></span><span>Add panel</span></button>
+        </div>
+      </div>
+      <div id="notice" role="alert" hidden></div>
+      <div id="status" role="status"></div>
+      <div id="content"><div class="empty">Reading logs…</div></div>
+    </main>
+  </div>
+  <section id="preferences" popover aria-label="Display settings">
+    <div class="heading">
+      <h2>Display settings</h2><div class="spacer"></div>
+      <button id="reset" class="icon" title="Reset chart settings" aria-label="Reset chart settings" data-icon="reset"></button>
+    </div>
+    <div id="smoothing"></div>
+    <div class="layout-controls">
+      <label class="row">Panel layout<select id="layout"><option>Comfortable</option><option>Compact</option><option>Single column</option></select></label>
+      <label class="row metric-depth">Metric depth<select id="depth"></select></label>
+      <label class="row">Automatic panels<input type="checkbox" class="switch" role="switch" id="automatic"></label>
+      <div class="section-buttons">
+        <button id="expandAll">Expand all</button>
+        <button id="collapseAll">Collapse all</button>
+        <button id="addSection">Add section</button>
+      </div>
+      <button class="link" id="restorePanels">Restore hidden panels</button>
+    </div>
+    <details><summary>Chart options</summary><div id="settings"></div></details>
+  </section>
+  <dialog id="expanded"><button id="close" data-icon="close" class="icon" title="Close" aria-label="Close"></button><div id="detail"></div></dialog>
+  <dialog id="action"><form>
+    <div class="heading"><h2></h2><div class="spacer"></div><button class="icon" type="button" data-icon="close" aria-label="Close"></button></div>
+    <div id="fields"></div>
+    <div class="actions"><button type="button">Cancel</button><button class="primary" type="submit">Save</button></div>
+  </form></dialog>
+  <div id="menu" role="menu" hidden></div>
+</body>
+</html>

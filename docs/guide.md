@@ -1,0 +1,63 @@
+# Train Viewer guide
+
+[Quick start](../README.md) · [简体中文](guide.zh-CN.md)
+
+## Compare experiments
+
+Open the [six-run demo](../README.md#try-it-with-six-offline-runs) or a folder of training logs. The **Runs** sidebar controls which experiments appear across the dashboard.
+
+| Goal | Action |
+| --- | --- |
+| Find a run | Search by name, path, group or tag. Filter by `seed` or another configuration field. Pinned runs stay visible when you filter. Hover over a name to inspect details, pin the run or edit its display name, group and tags. |
+| Trace one curve | Hover over a run or legend to highlight it across charts. Click a name to hide or show it. Double-click to see it alone and double-click again to restore the previous selection. |
+| Compare seeds | Choose **Group → Run name**. Use **Display → Chart options** to select mean, median, min or max and a band showing standard deviation, standard error or the full range. |
+| Set colors and lines | Click the dot beside a run or group. **Auto** changes line styles as colors repeat. The palette beside **Sort** colors runs by configuration or metric. Manual colors take priority. |
+| Spot configuration changes | In **Runs → Columns**, select fields. Drag column headers to reorder them or pin a column. In **Compare**, turn on **Diff only** to hide identical values. |
+
+## Build a chart
+
+1. Choose **Add panel**. Select a line chart to plot a metric over time. Scatter and bar charts compare the latest values. Histograms show the distribution at a recorded step.
+2. For the demo, set X to `tokens` and choose `train/loss` and `validation/loss` for Y. The regex `/loss$` matches both. To plot the gap, clear the regex, select only `validation/loss` and enter `y - ${train/loss}` as the Y expression.
+3. Drag the handle to move the chart within or between sections. Resize it from the bottom right. Use the view menu to duplicate a dashboard before trying a different layout.
+
+**Auto** uses W&B `define_metric` rules when the runs share a compatible X axis. Otherwise it uses step. You can set the X axis to step, relative time, wall time or another metric.
+
+### Navigate the metric tree
+
+With **Automatic panels** enabled, open **Display → Metric depth** and choose how to split a path such as `train/encoder/block/loss`.
+
+| Depth | Section path | Chart title |
+| --- | --- | --- |
+| Level 1 | train | encoder/block/loss |
+| Level 2 | train → encoder | block/loss |
+| Deepest | train → encoder → block | loss |
+
+Fold a branch to hide its descendants. Press `/` to search and clear the search to restore your folds. A branch passes its chart settings to descendants unless you override them. Manually placed panels stay in their sections.
+
+### Inspect a spike
+
+- Hover to read values. Click a line chart to lock the cursor and press Esc to release it. **Sync hover** links charts with matching X axes.
+- Drag to zoom, Shift-drag for horizontal zoom and double-click to reset. Long traces use peak-preserving samples. Zooming on a step, time or metric axis reloads the region from disk. **Full detail** means the viewer read that range without sampling. Custom X expressions use overview points.
+- Under **Display**, choose TWEMA, EMA, running average or Gaussian smoothing. Enable **Show raw values** to compare the trend with the recorded values. Smoothing uses the loaded points. Grouped curves interpolate within each run’s observed range.
+
+## Inspect output and media
+
+**Logs** supports text search and stream filters. Scroll up to pause following output and choose **Latest** to resume. TensorBoard files in one folder form a run. The viewer reads text events and neighboring `stdout.log`, `stderr.log` and `output.log` files. W&B console records take priority over `files/output.log`.
+
+**Media** displays images, audio, video and point clouds. Use the arrow keys to move between recorded steps. Turn off **Sync steps** to browse each run separately. Keep W&B’s `files/media` folder beside the `.wandb` file. Playback depends on browser codecs. Long media and histogram histories may be sampled.
+
+## Run locally or over SSH
+
+The browser service listens on `127.0.0.1`. It tries port 6006 by default and selects a free port if busy. Use `--port 0` to request a free port. For a remote server, run these commands in separate terminals.
+
+```sh
+# On the training host
+trainviewer ./logs --no-browser --port 7000
+
+# On your computer, replacing user@host with your SSH destination
+ssh -N -L 7000:127.0.0.1:7000 user@host
+```
+
+Open [localhost on port 7000](http://127.0.0.1:7000/) on your computer. In VS Code Remote SSH, the extension handles forwarding.
+
+VS Code reuses a running CLI service for the same paths. Otherwise each window starts its own service and stops it when you close its last panel. Saved views are shared by path on the same host under `$XDG_STATE_HOME/trainviewer`, defaulting to `~/.local/state/trainviewer`. Switch between **中文** and **EN** in the top bar. Your choice is saved with the workspace.

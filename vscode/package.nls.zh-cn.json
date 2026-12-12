@@ -1,0 +1,6 @@
+{
+  "description": "在本地查看和对比 TensorBoard 与 Weights & Biases 训练日志。",
+  "open": "使用 Train Viewer 打开",
+  "browser": "Train Viewer: 在浏览器中打开",
+  "pythonPath": "工作区主机上的 Python 3.9 或更高版本的可执行文件路径。留空时自动检测。"
+}

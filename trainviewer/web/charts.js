@@ -1,0 +1,452 @@
+import { t } from './i18n.js';
+import { lineSample, patterns } from './line-style.js';
+import { axes, valid, number } from './chart-axis.js';
+
+export { number };
+
+function fit(ctx, text, width) {
+  if (!text || ctx.measureText(text).width <= width) return text;
+  let low = 0, high = text.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (ctx.measureText(text.slice(0, mid) + '…').width > width) high = mid - 1;
+    else low = mid;
+  }
+  return text.slice(0, low) + '…';
+}
+
+function drawAxes(ctx, scales, model, width, height, colors) {
+  const { x, y } = scales;
+  const yticks = y.ticks(Math.max(2, Math.floor(height / 34)));
+  const labelWidth = Math.max(18, ...yticks.map(v => ctx.measureText(y.format(v)).width));
+  const left = labelWidth + 14 + (model.yLabel ? 17 : 0);
+  const right = width - 14;
+  const top = 9;
+  const bottom = height - (model.xLabel ? 42 : 25);
+  const px = v => left + x.position(v) * (right - left);
+  const py = v => bottom - y.position(v) * (bottom - top);
+
+  ctx.strokeStyle = colors.line;
+  ctx.fillStyle = colors.sub;
+  ctx.textAlign = 'right';
+  ctx.beginPath();
+  for (const v of yticks) {
+    const h = py(v);
+    ctx.fillText(y.format(v), left - 8, h + 4);
+    ctx.moveTo(left, h);
+    ctx.lineTo(right, h);
+  }
+
+  ctx.textAlign = 'center';
+  const tickWidth = model.xKind === 'wall' ? 95 : model.type === 'bar' ? 86 : 60;
+  const xticks = x.ticks(Math.max(2, Math.floor((right - left) / tickWidth)));
+  const space = (right - left) / Math.max(1, xticks.length);
+  let previous = -Infinity;
+  for (const v of xticks) {
+    const w = px(v);
+    const label = model.type === 'bar' ? fit(ctx, x.format(v), space - 8) : x.format(v);
+    const half = ctx.measureText(label).width / 2;
+    const center = Math.max(half, Math.min(w, width - half - 1));
+    if (center - half < previous + 6) continue;
+    previous = center + half;
+    ctx.fillText(label, center, bottom + 17);
+    if (model.type !== 'bar') {
+      ctx.moveTo(w, top);
+      ctx.lineTo(w, bottom);
+    }
+  }
+  ctx.setLineDash([3, 3]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = colors.label;
+  if (model.xLabel) ctx.fillText(fit(ctx, model.xLabel, right - left), (left + right) / 2, height - 7);
+  if (model.yLabel) {
+    ctx.save();
+    ctx.translate(12, (top + bottom) / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillText(fit(ctx, model.yLabel, bottom - top), 0, 0);
+    ctx.restore();
+  }
+  return {
+    left, top, right, bottom, px, py,
+    xValue: position => x.value((position - left) / (right - left)),
+    yValue: position => y.value((bottom - position) / (bottom - top)),
+    formatX: x.format, formatY: y.readout,
+  };
+}
+
+function band(ctx, points, box, logY, opacity) {
+  const ribbon = points.filter(p => valid(p.low, logY) && valid(p.high, logY) && Number.isFinite(box.px(p.x)));
+  if (!ribbon.length) return;
+  ctx.beginPath();
+  for (const point of ribbon) ctx.lineTo(box.px(point.x), box.py(point.high));
+  for (let i = ribbon.length - 1; i >= 0; i--) ctx.lineTo(box.px(ribbon[i].x), box.py(ribbon[i].low));
+  ctx.globalAlpha = 0.16 * opacity;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+function dots(ctx, points, key, box, options, radius) {
+  ctx.beginPath();
+  for (const point of points) {
+    if (!valid(point.x, options.logX) || !valid(point[key], options.logY)) continue;
+    const x = box.px(point.x), y = box.py(point[key]);
+    ctx.moveTo(x + radius, y);
+    ctx.arc(x, y, radius, 0, 2 * Math.PI);
+  }
+  ctx.fill();
+}
+
+function stroke(ctx, line, key, box, options) {
+  const { points, lineStyle } = line;
+  if (lineStyle === 'points') return dots(ctx, points, key, box, options, key === 'raw' ? 1 : 2);
+  ctx.setLineDash(patterns[lineStyle].dash);
+  ctx.beginPath();
+  let connected = false;
+  let first, count = 0;
+  for (const point of points) {
+    if (!valid(point.x, options.logX) || !valid(point[key], options.logY)) {
+      connected = false;
+      continue;
+    }
+    const x = box.px(point.x), y = box.py(point[key]);
+    if (connected) ctx.lineTo(x, y);
+    else ctx.moveTo(x, y);
+    connected = true;
+    if (x >= box.left && x <= box.right) {
+      first = point;
+      count++;
+    }
+  }
+  ctx.stroke();
+  if (count === 1) {
+    ctx.beginPath();
+    ctx.arc(box.px(first.x), box.py(first[key]), 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawColumns(ctx, model, box, options, focus) {
+  const { px, py, bottom, left } = box;
+  const baseline = options.logY ? bottom : py(0);
+  const categories = new Map();
+  for (const line of model.series) {
+    for (const p of line.points) {
+      if (!valid(p.y, options.logY)) continue;
+      if (!categories.has(p.x)) categories.set(p.x, []);
+      categories.get(p.x).push({ p, line });
+    }
+  }
+  const histogram = model.type === 'histogram';
+  for (const [x, entries] of categories) {
+    const width = histogram ? 0 : Math.min(72, Math.abs(px(x + 1) - px(x)) * 0.76 / entries.length);
+    for (const [index, { p, line }] of entries.entries()) {
+      const start = histogram ? (valid(p.x0, options.logX) ? px(p.x0) : left) :
+        px(x) + (index - entries.length / 2) * width;
+      const end = histogram ? px(p.x1) : start + width;
+      if (histogram && !valid(p.x1, options.logX)) continue;
+      const gap = end - start > 4 ? 1 : 0;
+      ctx.fillStyle = line.color;
+      const opacity = focus && !focus.has(line) ? 0.16 : 1;
+      ctx.globalAlpha = (histogram ? 0.53 : line.secondary ? 0.58 : 0.9) * opacity;
+      ctx.fillRect(start + gap, baseline, end - start - gap, py(p.y) - baseline);
+      if (valid(p.low, options.logY) && valid(p.high, options.logY)) {
+        ctx.globalAlpha = opacity;
+        ctx.strokeStyle = line.color;
+        ctx.beginPath();
+        ctx.moveTo((start + end) / 2, py(p.low));
+        ctx.lineTo((start + end) / 2, py(p.high));
+        ctx.stroke();
+      }
+    }
+  }
+}
+
+function drawSeries(ctx, model, box, options, focus) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(box.left - 1, box.top - 1, box.right - box.left + 2, box.bottom - box.top + 2);
+  ctx.clip();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  if (model.type === 'bar' || model.type === 'histogram') {
+    drawColumns(ctx, model, box, options, focus);
+  } else {
+    const ordered = focus ? [...model.series.filter(line => !focus.has(line)), ...focus] : model.series;
+    for (const line of ordered) {
+      const active = focus?.has(line);
+      const opacity = focus && !active ? 0.14 : 1;
+      ctx.strokeStyle = ctx.fillStyle = line.color;
+      if (model.type === 'scatter') {
+        ctx.globalAlpha = 0.83 * opacity;
+        dots(ctx, line.points, 'y', box, options, active ? 6 : 4);
+      } else {
+        band(ctx, line.points, box, options.logY, opacity);
+        if (options.raw && line.points.some(p => p.raw !== undefined && p.raw !== p.y)) {
+          ctx.globalAlpha = 0.19 * opacity;
+          ctx.lineWidth = 1;
+          stroke(ctx, line, 'raw', box, options);
+        }
+        ctx.globalAlpha = opacity;
+        ctx.lineWidth = active ? 3 : 1.9;
+        stroke(ctx, line, 'y', box, options);
+      }
+    }
+  }
+  ctx.restore();
+}
+
+function render(canvas, model, options, focus, lookup) {
+  const width = canvas.clientWidth, height = canvas.clientHeight;
+  if (!width || !height) return;
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  const css = getComputedStyle(canvas);
+  const colors = { sub: css.getPropertyValue('--sub'), label: css.getPropertyValue('--label'),
+    line: css.getPropertyValue('--chart-grid') };
+  ctx.font = '11.5px system-ui, sans-serif';
+  const scales = axes(model, options);
+  if (!scales) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = colors.sub;
+    const message = options.zoom ? t('No points here · Double-click to reset') :
+      options.logX || options.logY ? t('No positive values for log scale') : t('No data in range');
+    ctx.fillText(message, width / 2, height / 2);
+    return;
+  }
+  const box = drawAxes(ctx, scales, model, width, height, colors);
+  drawSeries(ctx, model, box, options, focus);
+  if (model.type === 'line') {
+    // The horizontal axis may be an arbitrary metric. Sort only the lookup
+    // index and leave the trace in its original recording order.
+    box.lookup = lookup || model.series.map(line => line.points.filter(point => {
+      const x = box.px(point.x), y = box.py(point.y);
+      return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+    }).sort((a, b) => a.x - b.x));
+  }
+  return box;
+}
+
+function part(parent, name, type = 'div', text) {
+  const node = document.createElement(type);
+  node.className = name;
+  if (text != null) node.textContent = text;
+  parent.append(node);
+  return node;
+}
+
+function legend(area, series, sync) {
+  const legend = part(area, 'chart-legend');
+  for (const line of series) {
+    const key = part(legend, 'chart-key');
+    if (line.lineStyle) key.append(lineSample(line.lineStyle, line.color));
+    else part(key, 'dot', 'i').style.setProperty('--color', line.color);
+    key.title = line.name;
+    key.onpointerenter = () => sync.highlightRuns(line.runIds);
+    key.onpointerleave = () => sync.highlightRuns(null);
+    part(key, '', 'span', line.name);
+  }
+}
+
+function nearX(points, target, box) {
+  let lo = 0, hi = points.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (points[mid].x <= target) lo = mid + 1;
+    else hi = mid;
+  }
+  const left = points[lo - 1], right = points[lo];
+  if (!left || !right) return left || right;
+  return box.px(target) - box.px(left.x) <= box.px(right.x) - box.px(target) ? left : right;
+}
+
+function nearest(model, box, target, pointerY) {
+  const hits = [];
+  const cursor = box.px(target);
+  for (const [index, line] of model.series.entries()) {
+    if (box.lookup) {
+      const p = nearX(box.lookup[index], target, box);
+      if (p) hits.push({ p, line });
+      continue;
+    }
+    let nearest, distance = Infinity;
+    for (const p of line.points) {
+      if (model.type === 'bar' && p.x !== Math.round(target)) continue;
+      if (model.type === 'histogram' && (target < p.x0 || target > p.x1)) continue;
+      const x = box.px(p.x);
+      if (!(box.left <= x && x <= box.right)) continue;
+      const y = box.py(p.y);
+      if (!(box.top <= y && y <= box.bottom)) continue;
+      const delta = model.type === 'scatter' && pointerY != null
+        ? Math.hypot(x - cursor, y - pointerY) : Math.abs(x - cursor);
+      if (delta < distance) {
+        distance = delta;
+        nearest = p;
+      }
+    }
+    if (nearest) hits.push({ p: nearest, line, distance });
+  }
+  if (model.type === 'scatter') return hits.sort((a, b) => a.distance - b.distance).slice(0, 1);
+  return hits;
+}
+
+function showTip(tip, guide, model, options, box, target, pointerY, focus) {
+  tip.hidden = guide.hidden = true;
+  if (target == null) return;
+  const x = box.px(target);
+  if (!(x >= box.left && x <= box.right)) return;
+  const hits = nearest(model, box, target, pointerY);
+  if (options.tooltipOrder === 'desc') hits.sort((a,b) => b.p.y - a.p.y);
+  if (options.tooltipOrder === 'asc') hits.sort((a,b) => a.p.y - b.p.y);
+  if (!hits.length) return;
+  if (focus) hits.sort((a,b) => Number(focus.has(b.line)) - Number(focus.has(a.line)));
+  guide.replaceChildren();
+  guide.hidden = false;
+  guide.style.left = x + 'px';
+  guide.style.top = box.top + 'px';
+  guide.style.height = box.bottom - box.top + 'px';
+  const { p } = hits[0];
+  const histogram = model.type === 'histogram';
+  const common = hits.every(hit => histogram
+    ? hit.p.x0 === p.x0 && hit.p.x1 === p.x1 : hit.p.x === p.x);
+  const label = point => histogram ? box.formatX(point.x0) + ' – ' + box.formatX(point.x1) : box.formatX(point.x);
+  const title = common ? label(p) : box.formatX(target);
+  const raw = options.raw && hits.some(({ p }) => Number.isFinite(p.raw) && p.raw !== p.y);
+  tip.textContent = [model.xLabel, title, raw && t('Smoothed (raw)')].filter(Boolean).join(' · ');
+  const capacity = Math.floor((box.bottom * 0.9 - 30) / 22);
+  const limit = Math.max(1, capacity - (hits.length > capacity ? 1 : 0));
+  for (const { p, line } of hits.slice(0, limit)) {
+    if (model.type === 'line' || model.type === 'scatter') {
+      const dot = part(guide, 'chart-point');
+      dot.style.setProperty('--color', line.color);
+      dot.style.left = (box.px(p.x) - x - 1) + 'px';
+      dot.style.top = (box.py(p.y) - box.top) + 'px';
+    }
+    const row = part(tip, 'tiprow');
+    if (focus && !focus.has(line)) row.style.opacity = '0.45';
+    row.style.setProperty('--color', line.color);
+    if (line.lineStyle) row.append(lineSample(line.lineStyle, line.color));
+    else part(row, 'dot', 'i');
+    part(row, 'name', 'span', line.name + (common ? '' : ' · ' + label(p)));
+    const value = part(row, '', 'strong', box.formatY(p.y));
+    if (raw && Number.isFinite(p.raw)) part(value, '', 'small', ' (' + box.formatY(p.raw) + ')');
+    if (Number.isFinite(p.low) && Number.isFinite(p.high)) {
+      part(value, '', 'small', ' [' + box.formatY(p.low) + ' – ' + box.formatY(p.high) + ']');
+    }
+  }
+  if (hits.length > limit) part(tip, '', 'small', t('+{0} more', hits.length - limit));
+  tip.hidden = false;
+  const width = tip.offsetWidth;
+  const rightFits = x + width + 10 < box.right;
+  const left = rightFits ? x + 10 : Math.max(0, x - width - 10);
+  const overlaps = left <= x && x < left + width;
+  const average = hits.reduce((sum, hit) => sum + box.py(hit.p.y), 0) / hits.length;
+  const below = overlaps && average < (box.top + box.bottom) / 2;
+  tip.style.top = (below ? Math.max(8, box.bottom - tip.offsetHeight) : 8) + 'px';
+  tip.style.left = left + 'px';
+}
+
+function selection(start, end, singleAxis, box) {
+  const x = [Math.min(start.x, end.x), Math.max(start.x, end.x)];
+  const y = [Math.min(start.y, end.y), Math.max(start.y, end.y)];
+  const both = !singleAxis && y[1] - y[0] >= 8;
+  return { x, y: both ? y : [box.top, box.bottom], both };
+}
+
+// Keep the expensive traces on the original canvas. Only the guide, tooltip
+// and selection rectangle change during pointer interaction.
+export function plot(canvas, model, options, onZoom, sync) {
+  const area = canvas.parentElement;
+  const tip = canvas.nextElementSibling;
+  const guide = part(area, 'chart-guide');
+  const rect = part(area, 'chart-selection');
+  if (options.legend && model.series.length) legend(area, model.series, sync);
+  const keys = area.querySelectorAll('.chart-key');
+  const lockable = model.type === 'line';
+  if (lockable) canvas.setAttribute('aria-description', t('Click to lock the cursor. Click again or press Esc to release.'));
+  let box, start, focus;
+  function paint(keepLookup = false) {
+    const ids = sync.highlighted;
+    const matches = ids && model.series.filter(line => line.runIds.some(id => ids.has(id)));
+    focus = matches?.length ? new Set(matches) : null;
+    keys.forEach((key, i) => key.classList.toggle('faded', !!focus && !focus.has(model.series[i])));
+    box = render(canvas, model, options, focus, keepLookup && box?.lookup);
+    receive(null);
+  }
+  sync.emphasize = () => paint(true);
+  tip.hidden = guide.hidden = rect.hidden = true;
+
+  function pointer(event) {
+    return {
+      x: Math.max(box.left, Math.min(event.offsetX, box.right)),
+      y: Math.max(box.top, Math.min(event.offsetY, box.bottom)),
+    };
+  }
+  function clear() {
+    start = null;
+    rect.hidden = true;
+    receive(null);
+    sync.publish(null);
+  }
+  function receive(value) {
+    const fixed = sync.lockedValue;
+    guide.classList.toggle('locked', fixed != null);
+    tip.classList.toggle('locked', fixed != null);
+    if (box) showTip(tip, guide, model, options, box, fixed ?? value, null, focus);
+    else tip.hidden = guide.hidden = true;
+  }
+  sync.subscribe(receive);
+  canvas.onpointerdown = event => {
+    if (event.button !== 0 || !box) return;
+    clear();
+    canvas.setPointerCapture(event.pointerId);
+    start = pointer(event);
+  };
+  canvas.onpointermove = event => {
+    if (!box) return;
+    const end = pointer(event);
+    if (start) {
+      const { x, y } = selection(start, end, event.shiftKey, box);
+      rect.hidden = false;
+      rect.style.left = x[0] + 'px';
+      rect.style.top = y[0] + 'px';
+      rect.style.width = x[1] - x[0] + 'px';
+      rect.style.height = y[1] - y[0] + 'px';
+      return;
+    }
+    if (sync.lockedValue != null) return;
+    if (end.x !== event.offsetX || end.y !== event.offsetY) return clear();
+    const value = box.xValue(end.x);
+    showTip(tip, guide, model, options, box, value, end.y, focus);
+    sync.publish(value);
+  };
+  canvas.onpointerup = event => {
+    if (!start) return;
+    const end = pointer(event);
+    const clicked = Math.abs(end.y - start.y) < 5 && end.x === event.offsetX && end.y === event.offsetY;
+    const { x, y, both } = selection(start, end, event.shiftKey, box);
+    clear();
+    if (x[1] - x[0] < 5) {
+      if (lockable && clicked) {
+        sync.toggle(box.xValue(end.x));
+      }
+      return;
+    }
+    const zoom = { x: x.map(box.xValue) };
+    if (both) zoom.y = [box.yValue(y[1]), box.yValue(y[0])];
+    onZoom(zoom);
+  };
+  canvas.onpointercancel = canvas.onpointerleave = clear;
+  canvas.ondblclick = () => {
+    clear();
+    onZoom(null);
+  };
+  return () => {
+    tip.hidden = guide.hidden = rect.hidden = true;
+    paint();
+  };
+}

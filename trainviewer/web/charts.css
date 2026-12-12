@@ -1,0 +1,63 @@
+.plot:has(.chart-legend) canvas { height: calc(100% - 26px) }
+.chart-legend {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  width: fit-content;
+  max-width: 100%;
+  height: 26px;
+  margin: 0 auto;
+  padding: 0 8px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  font-size: 11.5px;
+  color: var(--label);
+}
+.chart-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: min(126px, 40vw);
+  max-width: 260px;
+  flex: 0 1 auto;
+}
+.chart-key > span {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.line-sample { width: 27px; height: 12px; flex: none }
+.chart-guide, .chart-selection, .chart-point {
+  position: absolute;
+  pointer-events: none;
+  left: 0;
+  top: 0;
+}
+.chart-key.faded { opacity: .3 }
+.chart-guide { border-left: 1px dashed var(--sub) }
+.chart-guide.locked { border-left: 1px solid var(--brand) }
+.plot .tip.locked { border-color: var(--brand) }
+.chart-selection {
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand) 70%, transparent);
+}
+.chart-point {
+  width: 8px;
+  height: 8px;
+  margin: -4px;
+  border: 1px solid var(--panel);
+  border-radius: 50%;
+  background: var(--color);
+}
+.plot .tip {
+  z-index: 1;
+  max-width: min(83%, 380px);
+  padding: 8px 10px;
+  color: var(--sub);
+  white-space: nowrap;
+}
+.plot .tiprow .name { font-size: 11.5px }
+.plot .tiprow { gap: 4px; margin-top: 3px }
+.plot .tiprow strong { font-weight: 570; color: var(--ink) }
+.plot .tiprow strong small { color: var(--sub); font-size: 11px }

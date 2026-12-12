@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.egg-info/
+*.py[cod]
+dist/
+build/
+*.vsix
+node_modules/
+.DS_Store
+/demo-logs/
+/demo-showcase/
+/AGENTS.md
+/commit.tmp

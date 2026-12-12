@@ -1,0 +1,115 @@
+{
+  "name": "train-viewer",
+  "displayName": "Train Viewer",
+  "version": "0.0.1",
+  "license": "Apache-2.0",
+  "publisher": "XueruWen",
+  "private": true,
+  "type": "module",
+  "description": "%description%",
+  "icon": "icon.png",
+  "keywords": [
+    "tensorboard",
+    "wandb",
+    "training",
+    "machine learning",
+    "metrics",
+    "experiment tracking"
+  ],
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Visualization"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "main": "./extension.cjs",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "l10n": "./l10n",
+  "files": [
+    "package.nls*.json",
+    "l10n/*.json",
+    "icon.png",
+    "extension.cjs",
+    "launch.py",
+    "trainviewer/*.py",
+    "trainviewer/web/*",
+    "LICENSE"
+  ],
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "trainViewer.log",
+        "displayName": "Train Viewer",
+        "selector": [
+          {
+            "filenamePattern": "*.wandb"
+          },
+          {
+            "filenamePattern": "*tfevents.*"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
+    "commands": [
+      {
+        "command": "trainViewer.open",
+        "title": "%open%"
+      },
+      {
+        "command": "trainViewer.browser",
+        "title": "%browser%",
+        "icon": "$(link-external)"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "trainViewer.open",
+          "when": "explorerResourceIsFolder || resourceExtname == .wandb || resourceFilename =~ /tfevents\\./",
+          "group": "navigation@89"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "trainViewer.browser",
+          "when": "activeWebviewPanelId == trainViewer.folder || activeCustomEditorId == trainViewer.log",
+          "group": "navigation@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "trainViewer.browser",
+          "when": "activeWebviewPanelId == trainViewer.folder || activeCustomEditorId == trainViewer.log"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Train Viewer",
+      "properties": {
+        "trainViewer.pythonPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "%pythonPath%"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "package": "node package.mjs"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "3.9.2"
+  }
+}

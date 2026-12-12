@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trainviewer"
+version = "0.0.1"
+description = "Compare local TensorBoard and Weights & Biases runs in your browser or VS Code."
+requires-python = ">=3.9"
+readme = "docs/quickstart.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+keywords = ["tensorboard", "wandb", "training", "metrics", "visualization"]
+classifiers = [
+    "Environment :: Web Environment",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Scientific/Engineering :: Visualization",
+]
+
+[project.scripts]
+trainviewer = "trainviewer.server:main"
+
+[tool.setuptools]
+packages = ["trainviewer"]
+include-package-data = false
+
+[tool.setuptools.package-data]
+trainviewer = ["web/*"]
