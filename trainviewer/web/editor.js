@@ -1,4 +1,5 @@
 import { bindLabels, t } from './i18n.js';
+import { smoothingStrength } from './ui.js';
 import { validateSpec } from './series.js';
 import { namesOf } from './workspace.js';
 
@@ -105,7 +106,7 @@ const markup = `
           <option value="ema">EMA</option><option value="gaussian">Gaussian</option>
           <option value="running">Running average</option>
         </select></label>
-        <label>Strength<input name="factor" type="number" min="0" max="0.99" step="0.01" value="0.7"></label>
+        <div class="pe-strength"><label for="pe-factor">Strength</label></div>
         <label class="pe-check"><input type="checkbox" name="raw" checked>Show raw values</label>
       </div>
     </details>
@@ -215,7 +216,6 @@ function readOptions(form, selected, spec) {
     next.xMin = next.xMax = null;
   }
   if (next.type !== 'line') next.smoothing = 'none';
-  if (next.factor == null) next.factor = 0.7;
   for (const axis of ['x', 'y']) {
     const low = next[axis + 'Min'], high = next[axis + 'Max'];
     const name = axis.toUpperCase();
@@ -265,6 +265,9 @@ export function editPanel({ spec, runs, sections, onSave, creating = false }) {
     if (field.type === 'checkbox') field.checked = value;
     else field.value = value;
   }
+  const strength = smoothingStrength(spec.factor);
+  dialog.querySelector('.pe-strength').append(strength);
+  fields.factor.id = 'pe-factor';
   fields.type.value = spec.type || 'line';
   const isHistogram = spec.type === 'histogram';
   const selected = picker(dialog, [...metrics, ...numeric], isHistogram ? [] : spec.ys || []);
@@ -287,7 +290,7 @@ export function editPanel({ spec, runs, sections, onSave, creating = false }) {
     dialog.querySelector('.pe-style summary').textContent = type === 'line' ? t('Grouping & smoothing') : t('Grouping');
     fields.aggregate.disabled = !fields.groupBy.value;
     fields.range.disabled = !fields.groupBy.value || type !== 'line';
-    fields.factor.disabled = type !== 'line' || fields.smoothing.value === 'none';
+    strength.disabled = type !== 'line' || fields.smoothing.value === 'none';
     fields.xMin.disabled = fields.xMax.disabled = type === 'bar';
     fields.legendTemplate.disabled = !fields.legend.checked;
     alert.textContent = '';

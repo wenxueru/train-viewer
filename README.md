@@ -70,9 +70,9 @@ The log reader uses Protobuf schemas in `trainviewer/logs.pb`. To refresh them a
 
 ## Publish a release
 
-On [GitHub Actions](https://github.com/wenxueru/train-viewer/actions/workflows/release.yml), choose **Run workflow** on `main` and enter the next version, such as `0.0.3`.
+In [GitHub Actions](https://github.com/wenxueru/train-viewer/actions/workflows/release.yml), choose **Run workflow** on `main`. Enter the current untagged version or a higher version. The workflow commits a version bump only when needed.
 
-The workflow tests both packages, commits the version bump, tags the commit and attaches the VSIX, wheel and source distribution to a GitHub Release. PyPI receives the same Python files through Trusted Publishing.
+After tests pass, the workflow tags the commit and attaches the VSIX, wheel and source distribution to a GitHub Release. PyPI receives the same Python files through Trusted Publishing.
 
 If PyPI upload fails, rerun the workflow with the same version to reuse the release files.
 

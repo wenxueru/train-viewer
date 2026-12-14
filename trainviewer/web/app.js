@@ -298,7 +298,7 @@ document.addEventListener('keydown', event => {
 });
 
 function busy() {
-  return document.body.classList.contains('resizing-side') || editingLayout() || $('.run-grid th.dragging') || !$('#menu').hidden || $('dialog[open]:not(#expanded, .media-dialog)') ||
+  return document.body.classList.contains('resizing-side') || editingLayout() || $('#runs.dragging, .run-grid th.dragging') || !$('#menu').hidden || $('dialog[open]:not(#expanded, .media-dialog)') ||
     $(':popover-open') || $('select:is(:active, :open)');
 }
 async function refresh(manual = false, ready) {

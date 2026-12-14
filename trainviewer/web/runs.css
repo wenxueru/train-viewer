@@ -42,9 +42,16 @@
 .run-item .run:hover { background: none }
 .run-item:hover,.run-item:focus-within { background: var(--mute) }
 .run {
-  flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; padding: 8px 6px 8px 2px; gap: 2px; cursor: pointer; text-align: left;
+  flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; padding: 8px 6px 8px 2px; gap: 2px; cursor: grab; text-align: left;
   border-radius: 6px; color: var(--ink);
 }
+.run:active { cursor: grabbing }
+.run-item[data-drop]::after {
+  content: ''; position: absolute; inset-inline: 4px; height: 2px; border-radius: 2px;
+  background: var(--brand); pointer-events: none;
+}
+.run-item[data-drop=before]::after { top: 0 }
+.run-item[data-drop=after]::after { bottom: 0 }
 .run[aria-pressed=false] { color: var(--sub) }
 .color-dot {
   flex: none; width: 26px; height: 30px; padding: 0;

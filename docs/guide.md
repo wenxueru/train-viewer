@@ -9,6 +9,7 @@ Open the [six-run demo](../README.md#try-it-with-six-offline-runs) or a folder o
 | Goal | Action |
 | --- | --- |
 | Resize the sidebar | Drag its right edge or focus the divider and use the arrow keys. Double-click to reset. |
+| Reorder runs | Drag a run name or focus it and press **Alt/Option + ↑/↓**. Each view remembers its order. Pinned runs and groups sort separately. Choose **Sort → Reset** to restore the default order. |
 | Select runs | Click the count next to **Runs** to select or clear all runs in the current list. |
 | Find a run | Search by name, path, group or tag. Filter by `seed` or another configuration field. Pinned runs stay visible when you filter. Hover over a name to inspect details, pin the run or edit its display name, group and tags. |
 | Trace one curve | Hover over a run or legend to highlight it across charts. Click a name to hide or show it. Double-click to see it alone and double-click again to restore the previous selection. |
@@ -40,7 +41,8 @@ Fold a branch to hide its descendants. Press `/` to search and clear the search 
 
 - Hover to read values. Click a line chart to lock the cursor and press Esc to release it. **Sync hover** links charts with matching X axes.
 - Drag to zoom, Shift-drag for horizontal zoom and double-click to reset. Long traces use peak-preserving samples. Zooming on a step, time or metric axis reloads the region from disk. **Full detail** means the viewer read that range without sampling. Custom X expressions use overview points.
-- Under **Display**, choose TWEMA, EMA, running average or Gaussian smoothing. Enable **Show raw values** to compare the trend with the recorded values. Smoothing uses the loaded points. Grouped curves interpolate within each run’s observed range.
+- Under **Display**, choose TWEMA, EMA, running average or Gaussian smoothing. Drag the slider or enter a strength from `0.00` to `0.99`. Section and panel settings use the same controls.
+- Enable **Show raw values** to compare the trend with the recorded values. Smoothing uses the loaded points. Grouped curves interpolate within each run’s observed range.
 
 ## Inspect output and media
 

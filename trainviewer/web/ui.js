@@ -230,6 +230,54 @@ export const defaults = {
   syncHover: true, syncZoom: true, tooltipOrder: 'runs',
 };
 
+export function smoothingStrength(value, onChange) {
+  const group = element('fieldset', 'strength');
+  const slider = element('input');
+  const number = element('input');
+  slider.type = 'range';
+  number.type = 'number';
+  number.name = 'factor';
+  number.inputMode = 'decimal';
+  for (const input of [slider, number]) {
+    input.min = 0;
+    input.max = 0.99;
+    input.step = 0.01;
+    input.setAttribute('aria-label', t('Smoothing strength'));
+  }
+  slider.value = value ?? defaults.factor;
+  function format() {
+    number.value = slider.valueAsNumber.toFixed(2);
+  }
+  format();
+  slider.oninput = () => {
+    format();
+    onChange?.(slider.valueAsNumber);
+  };
+  function syncNumber() {
+    slider.value = number.value;
+    onChange?.(slider.valueAsNumber);
+  }
+  number.onfocus = () => number.select();
+  number.oninput = () => {
+    if (number.value && number.validity.valid) syncNumber();
+  };
+  number.onblur = () => {
+    // Let the range round and clamp only once typing is complete.
+    if (number.value && !number.validity.valid) syncNumber();
+    format();
+  };
+  number.onkeydown = event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      number.blur();
+    }
+  };
+  const off = element('output', '', t('Off'));
+  off.title = t('Enable smoothing');
+  group.append(slider, number, off);
+  return group;
+}
+
 export function controls(container, values, keys, onChange, targets = {}) {
   container.replaceChildren();
   for (const target of Object.values(targets)) target.replaceChildren();
@@ -247,7 +295,7 @@ export function controls(container, values, keys, onChange, targets = {}) {
     input.value = values[key];
     input.onchange = () => {
       values[key] = input.value;
-      if (key === 'smoothing') updateStrength();
+      if (key === 'smoothing') strength.disabled = input.value === 'none';
       if (key === 'x') input.title = input.selectedOptions[0].text;
       onChange(key, input.value);
     };
@@ -301,27 +349,11 @@ export function controls(container, values, keys, onChange, targets = {}) {
     select('x', t('X-axis'), axes.concat(metrics));
   }
   select('smoothing', t('Smoothing'), [['twema','TWEMA'],['ema','EMA'],['running',t('Running average')],['gaussian',t('Gaussian')],['none',t('None')]]);
-  const strength = element('label','strength');
-  const slider = element('input','');
-  slider.type = 'range';
-  slider.setAttribute('aria-label',t('Smoothing strength'));
-  slider.min = 0;
-  slider.max = 0.99;
-  slider.step = 0.01;
-  slider.value = values.factor;
-  const output = element('output','',Number(values.factor).toFixed(2));
-  slider.oninput = () => {
-    output.value = Number(slider.value).toFixed(2);
-    values.factor = Number(slider.value);
-    onChange('factor', values.factor);
-  };
-  strength.append(slider,output);
-  function updateStrength() {
-    slider.disabled = values.smoothing === 'none';
-    output.value = slider.disabled ? t('Off') : Number(slider.value).toFixed(2);
-    strength.title = slider.disabled ? t('Enable smoothing') : t('Smoothing strength');
-  }
-  updateStrength();
+  const strength = smoothingStrength(values.factor, factor => {
+    values.factor = factor;
+    onChange('factor', factor);
+  });
+  strength.disabled = values.smoothing === 'none';
   (targets.smoothing || container).append(strength);
   select('tooltipOrder', t('Tooltip order'), [['runs',t('Run order')],['desc',t('Highest first')],['asc',t('Lowest first')]]);
   toggle('raw',t('Show raw values'));

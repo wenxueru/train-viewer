@@ -4,7 +4,7 @@ import {
   Workspace, autoPanels, buildPanels, expandSection, layoutOrder, metricLevels, moveBefore, newView,
   sectionTree, setMetricDepth, visibleSections,
 } from '../trainviewer/web/workspace.js';
-import { format, prepareRuns, visibleRuns } from '../trainviewer/web/runs.js';
+import { format, prepareRuns, reorderRuns, visibleRuns } from '../trainviewer/web/runs.js';
 import { buildModel, groupName, groupStyles } from '../trainviewer/web/series.js';
 import { defaultStyle } from '../trainviewer/web/line-style.js';
 import { setLanguage, t } from '../trainviewer/web/i18n.js';
@@ -101,6 +101,28 @@ test('pins survive filters and sorting, while color ranges use all runs and hono
   view.colorBy = { field: 'config:lr' };
   delete view.runOverrides;
   assert.equal(new Set(prepareRuns(runs, view).map(run => run.color)).size, 3);
+});
+
+test('dragging starts from the displayed sort and preserves filtered and returning runs', () => {
+  const runs = ['a', 'b', 'c', 'd'].map(id => ({ id, name: id, metrics: {} }));
+  const view = { ...newView('Manual'), runSort: 'name', runDesc: true, runQuery: '/^[acd]$/' };
+  const items = prepareRuns(runs, view);
+  const visible = visibleRuns(items, view).map(run => run.id);
+  assert.deepEqual(visible, ['d', 'c', 'a']);
+  assert.equal(reorderRuns(items, view, visible, 'c', 'd', true), false);
+  assert.equal(view.runSort, 'name');
+  reorderRuns(items, view, visible, 'a', 'd', false);
+  assert.equal(view.runSort, '');
+  const ids = () => prepareRuns(runs, view).map(run => run.id);
+  assert.deepEqual(ids(), ['a', 'd', 'b', 'c']);
+  const absent = runs.splice(1, 1)[0];
+  reorderRuns(prepareRuns(runs, view), view, ['a', 'd', 'c'], 'a', 'c', true);
+  assert.deepEqual(ids(), ['d', 'c', 'a']);
+  view.runSort = 'name';
+  const sorted = prepareRuns(runs, view);
+  reorderRuns(sorted, view, sorted.map(run => run.id), 'a', 'c', true);
+  runs.push(absent, { id: 'new', name: 'new', metrics: {} });
+  assert.deepEqual(ids(), ['c', 'a', 'b', 'd', 'new']);
 });
 
 test('solo changes displayed runs without overwriting the saved selection', () => {

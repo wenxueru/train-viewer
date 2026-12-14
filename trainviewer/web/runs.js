@@ -3,7 +3,7 @@ import { locale, t } from './i18n.js';
 import { defaultStyle, light, patterns, lineStyle, lineSample } from './line-style.js';
 import { groupName, groupStyles } from './series.js';
 import { number } from './chart-axis.js';
-import { namesOf } from './workspace.js';
+import { inOrder, layoutOrder, moveBefore, namesOf } from './workspace.js';
 
 const metadata = {
   name: 'Run name', group: 'Group', tags: 'Tags', state: 'State', format: 'Source',
@@ -107,6 +107,7 @@ export function prepareRuns(runs, state, dark = false) {
     });
   }
   if (state.colorBy) applyColors(items, state.colorBy, dark);
+  if (!state.runSort && state.runOrder) inOrder(items, state.runOrder, run => run.id);
   if (!state.runSort && !pins.size) return items;
   return items.sort((a, b) => {
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
@@ -118,6 +119,26 @@ export function prepareRuns(runs, state, dark = false) {
       ? left - right : collator.compare(left, right);
     return state.runDesc ? -result : result;
   });
+}
+
+// Fill only the slots belonging to this subset, leaving the rest in place.
+function replaceSlots(order, subset) {
+  const slots = new Set(subset);
+  let index = 0;
+  return order.map(id => slots.has(id) ? subset[index++] : id);
+}
+
+export function reorderRuns(runs, state, ids, source, target, after) {
+  const moved = moveBefore(ids, source, target, after);
+  if (moved.indexOf(source) === ids.indexOf(source)) return false;
+  const current = runs.map(run => run.id);
+  let order = layoutOrder(state.runOrder, current);
+  // Start from the displayed sort without losing slots for temporarily missing runs.
+  if (state.runSort && state.runOrder) order = replaceSlots(order, current);
+  state.runOrder = replaceSlots(order, moved);
+  state.runSort = '';
+  state.runDesc = false;
+  return true;
 }
 
 function matcher(query, useRegex) {
@@ -419,15 +440,20 @@ function editRun(run, state, onChange) {
 }
 
 function sortDialog(groups, state, onChange) {
-  const field = choices(t('Sort by'), [['', t('Default order')], ...groups], state.runSort);
+  const options = [['', t('Default order')]];
+  if (state.runOrder) options.push(['@manual', t('Manual order')]);
+  const field = choices(t('Sort by'), [...options, ...groups], state.runSort || (state.runOrder ? '@manual' : ''));
   const order = choices(t('Order'), [['asc', t('Ascending')], ['desc', t('Descending')]], state.runDesc ? 'desc' : 'asc');
-  function sort(key, desc) {
-    state.runSort = key;
-    state.runDesc = desc;
+  field.onchange = () => { order.disabled = !field.value || field.value === '@manual'; };
+  field.onchange();
+  function sort(key) {
+    if (!key) delete state.runOrder;
+    state.runSort = key === '@manual' ? '' : key;
+    state.runDesc = !!state.runSort && order.value === 'desc';
     onChange();
   }
   modal(t('Sort runs'), [labeled(t('Sort by'), field), labeled(t('Order'), order)],
-    () => sort(field.value, order.value === 'desc'), () => sort('', false));
+    () => sort(field.value), () => sort(''));
 }
 
 function filterDialog(groups, state, onChange) {
@@ -606,7 +632,59 @@ export function sidebar(container, runs, state, onChange, highlight) {
     onChange();
   }
   pending.commit = toggle;
-  function runRow(run, nested) {
+  let drag;
+  function finishDrag() {
+    if (!drag) return;
+    drag = null;
+    list.classList.remove('dragging');
+    list.querySelector('.moving')?.classList.remove('moving');
+    list.querySelector('[data-drop]')?.removeAttribute('data-drop');
+    if (pending.ids.size) pending.timer = setTimeout(() => pending.commit(), 0);
+  }
+  function bindRunOrder(row, label, id, ids) {
+    ids.push(id);
+    label.dataset.runId = id;
+    label.draggable = true;
+    label.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
+    label.ondragstart = event => {
+      clearTimeout(pending.timer);
+      drag = { id, ids };
+      hint.hidden = true;
+      highlight(null);
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('application/x-trainviewer-run', id);
+      list.classList.add('dragging');
+      row.classList.add('moving');
+    };
+    label.ondragend = finishDrag;
+    row.ondragover = event => {
+      if (drag?.ids !== ids || drag.id === id) return;
+      event.preventDefault();
+      const rect = row.getBoundingClientRect();
+      row.dataset.drop = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+    };
+    row.ondragleave = event => {
+      if (!row.contains(event.relatedTarget)) delete row.dataset.drop;
+    };
+    row.ondrop = event => {
+      if (drag?.ids !== ids || drag.id === id) return;
+      event.preventDefault();
+      const changed = reorderRuns(runs, state, ids, drag.id, id, row.dataset.drop === 'after');
+      finishDrag();
+      if (changed) onChange();
+    };
+    label.onkeydown = event => {
+      if (!event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+      event.preventDefault();
+      const down = event.key === 'ArrowDown';
+      const target = ids[ids.indexOf(id) + (down ? 1 : -1)];
+      if (target == null) return;
+      reorderRuns(runs, state, ids, id, target, down);
+      onChange();
+      document.activeElement.scrollIntoView({ block: 'nearest' });
+    };
+  }
+  function runRow(run, nested, ids) {
     const row = el('div', nested ? 'run-item nested' : 'run-item');
     const dot = styleButton(run.displayName, run, false, (field, value) => {
       const edits = { ...state.runOverrides?.[run.id] };
@@ -617,6 +695,7 @@ export function sidebar(container, runs, state, onChange, highlight) {
       onChange();
     });
     const label = el('button', 'run');
+    bindRunOrder(row, label, run.id, ids);
     label.setAttribute('aria-pressed', !hidden.has(run.id));
     function solo() {
       pendingClicks.delete(state);
@@ -644,12 +723,13 @@ export function sidebar(container, runs, state, onChange, highlight) {
     const step = run.lastStep == null ? '' : t('Step {0}', format(run.lastStep, 'step'));
     label.append(title, el('span', 'run-meta', [run.format, step].filter(Boolean).join(' · ')));
     function showDetails() {
+      if (drag) return;
       highlight([run.id]);
       const box = row.getBoundingClientRect();
       const details = [run.format, t(run.state), run.group, ...run.tags].filter(Boolean);
       if (!missing(run.colorValue)) details.push(state.colorBy.field.replace(/^(metric|config):/, '') + ' = ' + run.colorValue);
       hint.replaceChildren(el('strong', '', run.displayName), el('div', '', details.join(' · ')), el('div', 'path', run.id));
-      hint.append(el('div', 'gesture', t('Double-click to solo or restore')));
+      hint.append(el('div', 'gesture', t('Drag to reorder · Double-click to solo or restore')));
       hint.hidden = false;
       const left = box.right + 14;
       const beside = left + hint.offsetWidth < innerWidth;
@@ -729,9 +809,11 @@ export function sidebar(container, runs, state, onChange, highlight) {
     const fragment = document.createDocumentFragment();
     if (pinned.length) {
       fragment.append(el('div', 'pin-label', t('Pinned')));
-      for (const run of pinned) fragment.append(runRow(run, false));
+      const ids = [];
+      for (const run of pinned) fragment.append(runRow(run, false, ids));
       fragment.append(el('div', 'pin-divider'));
     }
+    const ungrouped = [];
     for (const [name, members] of grouped) {
       const style = styles.get(name);
       const nested = style && (state.groupBy !== 'name' || style.count > 1 || style.custom);
@@ -739,7 +821,8 @@ export function sidebar(container, runs, state, onChange, highlight) {
         fragment.append(groupRow(name, members));
         if (folded.has(name)) continue;
       }
-      for (const run of members) if (!run.pinned) fragment.append(runRow(run, nested));
+      const ids = nested ? [] : ungrouped;
+      for (const run of members) if (!run.pinned) fragment.append(runRow(run, nested, ids));
     }
     if (error || (!items.length && runs.length)) {
       fragment.append(el('p', 'run-notice', error || t('No matching runs')));
@@ -759,6 +842,8 @@ export function sidebar(container, runs, state, onChange, highlight) {
     query.setSelectionRange(...selection);
   } else if (active?.id === count.id) {
     count.focus({ preventScroll: true });
+  } else if (active?.dataset.runId) {
+    list.querySelector(`.run[data-run-id="${CSS.escape(active.dataset.runId)}"]`)?.focus({ preventScroll: true });
   }
 }
 

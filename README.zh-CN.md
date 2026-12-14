@@ -70,9 +70,9 @@ npm --prefix vscode run package
 
 ## 发布新版本
 
-打开 [GitHub Actions](https://github.com/wenxueru/train-viewer/actions/workflows/release.yml)，点击 **Run workflow**，选择 `main`，输入新版本号，例如 `0.0.3`。
+在 [GitHub Actions](https://github.com/wenxueru/train-viewer/actions/workflows/release.yml) 中点击 **Run workflow**，选择 `main`。可以输入尚未打标签的当前版本号，也可以输入更高的版本号。只有升版时，工作流才会提交版本号变更。
 
-测试通过后，工作流会提交版本号变更、打标签，并把 VSIX、wheel 和源码包上传到 GitHub Release。随后通过 Trusted Publishing 把同一份 wheel 和源码包发布到 PyPI。
+测试通过后，工作流会打标签，将 VSIX、wheel 和源码包上传到 GitHub Release，再通过 Trusted Publishing 将同一份 wheel 和源码包发布到 PyPI。
 
 如果 PyPI 上传失败，用相同版本号重新运行即可复用已有的发布文件。
 

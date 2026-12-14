@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version to publish (e.g. 0.0.3)
+        description: Version to publish (MAJOR.MINOR.PATCH)
         required: true
         type: string
 
@@ -49,8 +49,8 @@ jobs:
             fi
           else
             current=$(node -p "require('./vscode/package.json').version")
-            printf '%s\n' "$current" "$version" | sort -V -C -u
-            npm --prefix vscode version "$version" --no-git-tag-version
+            printf '%s\n' "$current" "$version" | sort -V -C
+            npm --prefix vscode version "$version" --no-git-tag-version --allow-same-version
             sed -i "s/^version = .*/version = \"$version\"/" pyproject.toml
             mkdir -p dist
             git diff -- pyproject.toml vscode/package.json vscode/package-lock.json > dist/version.patch
@@ -97,10 +97,12 @@ jobs:
           TAG: ${{ needs.build.outputs.tag }}
         run: |
           if test -f dist/version.patch; then
-            git apply --index dist/version.patch
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git commit -m "chore: release Train Viewer ${TAG#v}"
+            if test -s dist/version.patch; then
+              git apply --index dist/version.patch
+              git commit -m "chore: release Train Viewer ${TAG#v}"
+            fi
             git tag -a "$TAG" -m "Train Viewer $TAG"
             git push --atomic origin HEAD:main "refs/tags/$TAG"
           fi

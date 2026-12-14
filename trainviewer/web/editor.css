@@ -47,7 +47,7 @@ dialog.panel-editor {
   color: var(--label);
 }
 
-.panel-editor input:not([type=radio], [type=checkbox]),
+.panel-editor input:not([type=radio], [type=checkbox], .strength input),
 .panel-editor select {
   width: 100%;
   height: 34px;
@@ -67,6 +67,9 @@ dialog.panel-editor {
 .panel-editor select:disabled { opacity: .55; background: var(--mute); cursor: auto }
 .panel-editor .pe-check { flex-direction: row; min-height: 34px; align-items: center; cursor: pointer }
 .panel-editor .pe-check input { margin: 0; width: 15px; height: 15px; flex-shrink: 0 }
+
+.panel-editor .pe-strength { min-width: 0 }
+.panel-editor .strength { margin-top: 6px; height: 34px }
 
 .panel-editor .pe-types {
   display: grid;

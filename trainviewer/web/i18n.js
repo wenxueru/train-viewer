@@ -1,5 +1,5 @@
 const chinese = {
-  "Double-click to solo or restore": "双击只看此实验，再次双击恢复",
+  "Drag to reorder · Double-click to solo or restore": "拖动排序 · 双击只看此实验，再次双击恢复",
   "Solo · {0}": "只看 · {0}",
   "Details for {0}": "查看 {0} 的详情",
   "Environment": "运行环境",
@@ -163,6 +163,7 @@ const chinese = {
   "Edit run": "编辑实验",
   "Sort by": "排序依据",
   "Default order": "默认顺序",
+  "Manual order": "手动排序",
   "Order": "顺序",
   "Ascending": "升序",
   "Descending": "降序",
