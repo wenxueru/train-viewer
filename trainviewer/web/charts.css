@@ -52,15 +52,26 @@
   background: var(--color);
 }
 .plot .tip {
-  z-index: 1;
-  max-width: min(83%, 380px);
+  position: fixed;
+  pointer-events: none;
+  background: var(--panel);
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  box-shadow: var(--floating);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  z-index: 8;
+  width: max-content;
+  max-width: min(540px, 100vw - 20px);
+  max-height: 40vh;
   padding: 8px 10px;
   color: var(--sub);
   white-space: nowrap;
 }
 .plot .tiprow .name { font-size: 11.5px }
-.plot .tiprow { gap: 4px; margin-top: 3px }
-.plot .tiprow strong { font-weight: 570; color: var(--ink) }
+.tiprow { gap: 4px; margin-top: 3px; color: var(--label) }
+.tiprow strong { margin-left: auto; padding-left: 8px; font-weight: 570; color: var(--ink) }
 .plot .tiprow strong small { color: var(--sub); font-size: 11px }
 .tip-axis {
   display: inline-block;
@@ -75,8 +86,6 @@
   grid-template-columns: max-content minmax(64px, 1fr) minmax(0, max-content) max-content;
   align-items: center;
   gap: 0 4px;
-  width: max-content;
-  max-width: min(100%, 480px);
 }
 .with-elapsed .tip-title { grid-column: 1 / -2 }
 .with-elapsed .tip-title, .with-elapsed strong { overflow: hidden; text-overflow: ellipsis }
@@ -88,3 +97,5 @@
 .stacked .tiprow { line-height: 16px; row-gap: 0 }
 .stacked .tiprow strong { grid-area: 2 / 2 / 3 / -1; margin: 0; padding: 0 }
 .stacked .line-sample { width: 18px }
+.plot .tip.docked { padding-block: 4px; line-height: 16px }
+.plot .docked .tiprow { margin-top: 1px }

@@ -1,8 +1,6 @@
 import { t } from './i18n.js';
 import { lineSample, patterns } from './line-style.js';
-import { axes, elapsedLabel, scaleName, number } from './chart-axis.js';
-
-export { number };
+import { axes, elapsedLabel, scaleName } from './chart-axis.js';
 
 function fit(ctx, text, width) {
   if (!text || ctx.measureText(text).width <= width) return text;
@@ -69,11 +67,11 @@ function drawAxes(ctx, scales, model, width, height, colors) {
     ctx.restore();
   }
   return {
-    left, top, right, bottom, width, height, px, py,
+    left, top, right, bottom, px, py,
     xValue: position => x.value((position - left) / (right - left)),
     yValue: position => y.value((bottom - position) / (bottom - top)),
     validX: x.valid, validY: y.valid,
-    formatX: x.format, formatY: y.readout,
+    formatX: x.readout, formatY: y.readout,
   };
 }
 
@@ -308,21 +306,37 @@ function nearest(model, box, target, pointerY) {
   return hits;
 }
 
-function showTip(tip, guide, model, options, box, target, pointerY, focus) {
+function showTip(tip, guide, model, options, box, target, pointerY, focus, details) {
   tip.hidden = guide.hidden = true;
   if (target == null) return;
   const x = box.px(target);
   if (!(x >= box.left && x <= box.right)) return;
   const hits = nearest(model, box, target, pointerY);
-  if (options.tooltipOrder === 'desc') hits.sort((a,b) => b.p.y - a.p.y);
-  if (options.tooltipOrder === 'asc') hits.sort((a,b) => a.p.y - b.p.y);
   if (!hits.length) return;
-  if (focus) hits.sort((a,b) => Number(focus.has(b.line)) - Number(focus.has(a.line)));
-  guide.replaceChildren();
   guide.hidden = false;
   guide.style.left = x + 'px';
   guide.style.top = box.top + 'px';
   guide.style.height = box.bottom - box.top + 'px';
+  if (model.type === 'line' || model.type === 'scatter') {
+    while (guide.childElementCount > hits.length) guide.lastElementChild.remove();
+    for (const [i, { p, line }] of hits.entries()) {
+      const dot = guide.children[i] || part(guide, 'chart-point');
+      dot.style.setProperty('--color', line.color);
+      dot.style.left = (box.px(p.x) - x - 1) + 'px';
+      dot.style.top = (box.py(p.y) - box.top) + 'px';
+    }
+  }
+  if (details) showReadout(tip, hits, model, options, box, target, focus);
+}
+
+function showReadout(tip, hits, model, options, box, target, focus) {
+  const area = tip.parentElement.getBoundingClientRect();
+  const toolbar = tip.closest('main')?.querySelector('.toolbar');
+  const header = toolbar?.getBoundingClientRect().bottom ?? 0;
+  if (area.bottom <= header || area.top >= innerHeight) return;
+  if (options.tooltipOrder === 'desc') hits.sort((a,b) => b.p.y - a.p.y);
+  if (options.tooltipOrder === 'asc') hits.sort((a,b) => a.p.y - b.p.y);
+  if (focus) hits.sort((a,b) => Number(focus.has(b.line)) - Number(focus.has(a.line)));
   const { p } = hits[0];
   const histogram = model.type === 'histogram';
   const common = hits.every(hit => histogram
@@ -331,7 +345,7 @@ function showTip(tip, guide, model, options, box, target, pointerY, focus) {
   const title = common ? label(p) : box.formatX(target);
   const raw = options.raw && hits.some(({ p }) => Number.isFinite(p.raw) && p.raw !== p.y);
   const elapsed = model.xKind !== 'time' && hits.some(({ p }) => Number.isFinite(p.elapsed));
-  const stacked = elapsed && (box.width < (raw ? 390 : 320) || hits.some(({ p }) => Number.isFinite(p.low)));
+  const stacked = elapsed && (innerWidth < (raw ? 410 : 340) || hits.some(({ p }) => Number.isFinite(p.low)));
   tip.classList.toggle('with-elapsed', elapsed);
   tip.classList.toggle('stacked', stacked);
   tip.replaceChildren();
@@ -339,15 +353,8 @@ function showTip(tip, guide, model, options, box, target, pointerY, focus) {
   if (model.xLabel) part(heading, 'tip-axis', 'span', model.xLabel);
   heading.append([title, raw && t('Smoothed (raw)')].filter(Boolean).join(' · '));
   if (elapsed) part(tip, 'elapsed', 'span', t('Elapsed'));
-  const capacity = Math.floor((box.height * 0.9 - 36) / (stacked ? 36 : 22));
-  const limit = Math.max(1, capacity - (hits.length > capacity ? 1 : 0));
+  const limit = placeReadout(tip, area, header, stacked, hits.length);
   for (const { p, line } of hits.slice(0, limit)) {
-    if (model.type === 'line' || model.type === 'scatter') {
-      const dot = part(guide, 'chart-point');
-      dot.style.setProperty('--color', line.color);
-      dot.style.left = (box.px(p.x) - x - 1) + 'px';
-      dot.style.top = (box.py(p.y) - box.top) + 'px';
-    }
     const row = part(tip, 'tiprow');
     if (focus && !focus.has(line)) row.style.opacity = '0.45';
     row.style.setProperty('--color', line.color);
@@ -364,13 +371,28 @@ function showTip(tip, guide, model, options, box, target, pointerY, focus) {
   if (hits.length > limit) part(tip, '', 'small', t('+{0} more', hits.length - limit));
   tip.hidden = false;
   const width = tip.offsetWidth;
-  const rightFits = x + width + 10 < box.right;
-  const left = rightFits ? x + 10 : Math.max(0, x - width - 10);
-  const overlaps = left <= x && x < left + width;
-  const average = hits.reduce((sum, hit) => sum + box.py(hit.p.y), 0) / hits.length;
-  const below = overlaps && average < (box.top + box.bottom) / 2;
-  tip.style.top = (below ? Math.max(8, box.bottom - tip.offsetHeight) : 8) + 'px';
-  tip.style.left = left + 'px';
+  const left = area.left + (area.width - width) / 2;
+  tip.style.left = Math.max(8, Math.min(left, innerWidth - width - 8)) + 'px';
+}
+
+// Use space next to the card first. Between dense rows, dock over the toolbar.
+function placeReadout(tip, area, header, stacked, count) {
+  const center = area.left + area.width / 2;
+  const overPlot = y => document.elementFromPoint(center, y)?.closest('.plot');
+  const below = area.bottom + 16;
+  const room = Math.max(area.top - 16, innerHeight - below - 8);
+  const budget = Math.min(innerHeight * 0.4, 280, Math.max(96, room));
+  const rowHeight = stacked ? 36 : 22;
+  const height = Math.min(budget, 36 + count * rowHeight);
+  const above = Math.max(8, tip.closest('.card').getBoundingClientRect().top - height - 8);
+  const fitsBelow = below + height <= innerHeight - 8 &&
+    !overPlot(below + height / 2) && !overPlot(below + height);
+  const dock = !fitsBelow && header > 0 &&
+    (above + height > area.top || overPlot(above) || overPlot(above + height / 2));
+  tip.style.top = (fitsBelow ? below : dock ? 4 : above) + 'px';
+  tip.classList.toggle('docked', dock);
+  const capacity = dock ? Math.floor((header - 34) / (stacked ? 33 : 17)) : Math.floor((budget - 36) / rowHeight);
+  return Math.max(1, capacity - (count > capacity ? 1 : 0));
 }
 
 function selection(start, end, singleAxis, box) {
@@ -429,10 +451,13 @@ export function plot(canvas, model, options, onZoom, sync) {
     const fixed = sync.lockedValue;
     guide.classList.toggle('locked', fixed != null);
     tip.classList.toggle('locked', fixed != null);
-    if (box && !start) showTip(tip, guide, model, options, box, fixed ?? value, null, focus);
+    if (box && !start) showTip(tip, guide, model, options, box, fixed ?? value, null, focus, sync.ownsLock);
     else tip.hidden = guide.hidden = true;
   }
   sync.subscribe(receive);
+  sync.onScroll = () => {
+    if (!guide.hidden && (sync.ownsLock || sync.lockedValue == null)) receive(null);
+  };
   canvas.onpointerdown = event => {
     if (event.button !== 0 || !box) return;
     clear();
@@ -455,7 +480,7 @@ export function plot(canvas, model, options, onZoom, sync) {
     if (sync.lockedValue != null) return;
     if (end.x !== event.offsetX || end.y !== event.offsetY) return clear();
     const value = box.xValue(end.x);
-    showTip(tip, guide, model, options, box, value, end.y, focus);
+    showTip(tip, guide, model, options, box, value, end.y, focus, true);
     sync.publish(value);
   };
   canvas.onpointerup = event => {

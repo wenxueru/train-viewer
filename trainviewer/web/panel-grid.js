@@ -21,7 +21,6 @@ export function panelGrid(content, view, save, setDragging) {
     content.style.setProperty('--columns', panelColumns);
     content.style.setProperty('--panel-height', panelHeight ? panelHeight + 'px' : '');
   }
-  updateCapacity(content);
   show(view);
 
   return function attachGrip(card, id) {

@@ -78,6 +78,22 @@ test('valid raw points remain visible when smoothing falls outside the Y scale',
   assert.ok(y.position(3) > 0 && y.position(3) < 1);
 });
 
+test('scientific notation keeps more detail on hover than on ticks', () => {
+  const points = [{ x: 0, y: 0 }, { x: 1, y: 1e8 }];
+  const { y } = axes({ type: 'line', series: [{ points }] }, {});
+  assert.equal(y.format(0.0000048464), '4.85e-6');
+  assert.deepEqual([0, 0.001, -0.0000048464, 1234.5, 1e6, 123456789].map(y.readout),
+    ['0', '0.001', '-4.8464e-6', '1,234.5', '1e+6', '1.2346e+8']);
+});
+
+test('hover keeps time and category labels on non-numeric axes', () => {
+  const series = [{ points: [{ x: 61, y: 1, label: 'Experiment A' }] }];
+  const relative = axes({ type: 'line', xKind: 'time', series }, {});
+  const category = axes({ type: 'bar', series }, {});
+  assert.equal(relative.x.readout(61), '1m 1s');
+  assert.equal(category.x.readout(61), 'Experiment A');
+});
+
 test('zoomed axes distinguish adjacent large steps and close metric values', () => {
   const points = [{ x: 0, y: 0 }, { x: 1e6, y: 0.999991 }, { x: 1000020, y: 0.999992 }];
   const model = { type: 'line', xKind: 'step', series: [{ points }] };
@@ -87,6 +103,7 @@ test('zoomed axes distinguish adjacent large steps and close metric values', () 
       const ticks = axis.ticks(5);
       assert.ok(ticks.length > 1);
       assert.equal(new Set(ticks.map(axis.format)).size, ticks.length);
+      assert.equal(new Set(ticks.map(axis.readout)).size, ticks.length);
     }
   }
 });

@@ -49,7 +49,9 @@ Fold a branch to hide its descendants. Press `/` to search and clear the search 
 
 - Hover over a line to read the nearest value. **Elapsed** measures time from the run’s earliest timestamp to that point, including pauses.
 - Only timestamped points from individual runs show elapsed time. With **Relative time** on the X axis, read it directly from the axis.
-- Click a line chart to lock the cursor and press Esc to release it. **Sync hover** links charts with matching X axes.
+- Charts use scientific notation for nonzero values with an absolute value below `0.001` or at least `1,000,000`. For example, `4.8464e-6` means `0.0000048464`.
+- **Sync hover** shows the full readout for the chart under the pointer. Other charts with the same X axis show only the cursor and data points.
+- Click a line chart to lock the readout. Click again or press Esc to unlock it.
 - Drag a box to zoom both axes. Hold **Shift** while dragging to zoom only the X axis. Double-click to reset. **Sync zoom** shares the X range across charts with the same axis.
 - Zoom shows the available points immediately. For sampled lines with step, time or a metric on the X axis, Train Viewer then reads the selected range from the logs. **Full detail** means all points in the range are available. Configuration fields and custom X expressions use the overview.
 - Under **Display**, choose TWEMA, EMA, running average or Gaussian smoothing. Drag the slider or enter a strength from `0.00` to `0.99`. Section and panel settings use the same controls.

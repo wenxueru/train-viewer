@@ -37,6 +37,10 @@ const visibility = new IntersectionObserver(entries => {
 }, { root: $('main'), rootMargin: '350px 0px' });
 
 let expandedId, dragging, highlighted, locked;
+content.parentElement.addEventListener('scroll', () => {
+  for (const { sync } of observers.values()) sync.onScroll?.();
+});
+
 export function highlightRuns(ids) {
   highlighted = ids?.length ? new Set(ids) : null;
   for (const chart of observers.values()) {
@@ -72,12 +76,13 @@ export function settings(view, section) {
   return values;
 }
 
-function syncFor(axis, enabled, id) {
+function syncFor(axis, enabled, id, large) {
   let receiver;
   return {
     subscribe(callback) { receiver = callback; },
     highlightRuns,
     get highlighted() { return highlighted; },
+    get ownsLock() { return locked?.id === id && large === expanded.open; },
     get lockedValue() {
       if (locked?.axis === axis && (enabled || locked.id === id)) return locked.value;
     },
@@ -326,7 +331,7 @@ export function dashboard(view, runs, selected, automatic, query, change, folds)
     const tip = element('div','tip');
     tip.hidden = true;
     area.append(canvas,tip);
-    const sync = syncFor(axis, allSettings.syncHover, spec.id);
+    const sync = syncFor(axis, allSettings.syncHover, spec.id, large);
     const options = { ...spec, zoom: zooms.get(panel.id) };
     const chart = { id: spec.id, axis, sync, updateZoom };
     function modelFor(data, zoom) {
@@ -503,6 +508,7 @@ export function dashboard(view, runs, selected, automatic, query, change, folds)
     (!query || [p.title, p.section, sectionLabel(p.section), ...p.ys, p.regex || ''].some(matches)), !query);
 
   const attachGrip = panelGrid(content, view, () => change('save'), card => { dragging = card; });
+  // Let ResizeObserver measure after rendering. Measuring an empty grid resets scrollTop.
   resize.observe(content.parentElement);
 
   function renderBranches(container, siblings, depth = 0) {
@@ -533,6 +539,12 @@ export function dashboard(view, runs, selected, automatic, query, change, folds)
     }
   }
   renderBranches(content, visible);
+  // A hidden lock owner would suppress hover on every linked chart.
+  if (locked) {
+    const shown = expanded.open ? expandedId === locked.id : document.getElementById('panel-' + locked.id);
+    const owner = shown && byId(locked.id);
+    if (owner?.type !== 'line' || chartSpec(owner).axis !== locked.axis) unlockCursor();
+  }
   if (!content.childElementCount) {
     if (query) empty(t('No matches'),t('Try another search.'));
     else empty(t('No panels'),t('Add a panel or enable automatic panels in Display.'));

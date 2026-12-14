@@ -2,22 +2,30 @@ import { locale } from './i18n.js';
 const formatter = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 5 });
 export const number = n => Number.isFinite(n) ? formatter.format(n) : '—';
 
-function compact(n) {
-  if (n !== 0 && (Math.abs(n) < 0.001 || Math.abs(n) >= 1e6)) {
-    return n.toExponential(2).replace(/\.?0+e/, 'e');
-  }
-  return number(n);
+function metricFormat(precision, decimal = number) {
+  return value => {
+    const magnitude = Math.abs(value);
+    if (magnitude > 0 && (magnitude < 0.001 || magnitude >= 1e6)) {
+      return value.toExponential(precision - 1).replace(/\.?0+e/, 'e');
+    }
+    return decimal(value);
+  };
 }
+
+const compact = metricFormat(3);
+const readout = metricFormat(5);
 
 // Keep adjacent ticks distinct when zooming into a large step number
 // or a metric with little variation relative to its magnitude.
-function numericLabel(low, high) {
+function numericLabels(low, high) {
   const magnitude = Math.max(Math.abs(low), Math.abs(high));
   const digits = Math.ceil(Math.log10(magnitude / (high - low))) + 2;
-  if (digits <= 3) return compact;
-  const precision = Math.min(15, Math.max(5, digits));
-  if (magnitude < 0.001 || magnitude >= 1e10) return v => v.toExponential(precision - 1);
-  return new Intl.NumberFormat('en-US', { maximumSignificantDigits: precision }).format;
+  if (digits <= 3) return { format: compact, readout };
+  if (digits <= 5) return { format: readout, readout };
+  const precision = Math.min(15, digits);
+  const decimal = new Intl.NumberFormat('en-US', { maximumSignificantDigits: precision });
+  const format = metricFormat(precision, decimal.format);
+  return { format, readout: format };
 }
 
 function timeLabel(value) {
@@ -148,9 +156,8 @@ function axis(values, { scale, min, max, pad, trim, includeZero }) {
   // Inverting an unchanged endpoint can round inward and exclude the sample on zoom.
   const left = low === transform(start) ? start : inverse(low);
   const right = high === transform(end) ? end : inverse(high);
-  const format = numericLabel(left, right);
   return {
-    format, readout: format === compact ? number : format,
+    ...numericLabels(left, right),
     valid,
     ticks: desired => ticks(low, high, desired, scale),
     position: v => (transform(v) - low) / (high - low),
@@ -208,8 +215,8 @@ export function axes(model, options) {
   if (category) {
     const positions = [...labels.keys()].sort((a, b) => a - b);
     x.ticks = desired => positions.filter((_, i) => i % Math.ceil(positions.length / desired) === 0);
-    x.format = v => labels.get(v);
-  } else if (xKind === 'wall') x.format = wallLabel(x.value(1) - x.value(0));
-  else if (xKind === 'time') x.format = timeLabel;
+    x.format = x.readout = v => labels.get(v);
+  } else if (xKind === 'wall') x.format = x.readout = wallLabel(x.value(1) - x.value(0));
+  else if (xKind === 'time') x.format = x.readout = timeLabel;
   return { x, y };
 }
