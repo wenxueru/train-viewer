@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
-import { buildModel, groupStyles, resolveAxis } from './series.js';
-import { detailRequest, loadDetail } from './detail.js';
+import { axisKey, buildModel, groupStyles, resolveAxis } from './series.js';
+import { detailRequest, detailLoader } from './detail.js';
 import { plot } from './charts.js';
 import { editPanel } from './editor.js';
 import { $, icon, button, element, popup, defaults, controls, promptAction, empty } from './ui.js';
@@ -60,7 +60,7 @@ export function unlockCursor() {
   locked = null;
   for (const chart of observers.values()) chart.sync.receive(null);
 }
-export const editingLayout = () => Boolean(dragging);
+export const chartsBusy = () => Boolean(dragging) || [...observers.values()].some(chart => chart.controller);
 export function resetZoom() {
   unlockCursor();
   zooms.clear();
@@ -109,11 +109,6 @@ function syncFor(axis, enabled, id) {
     },
     receive(value) { receiver?.(value); },
   };
-}
-
-function axisKey(spec) {
-  if (spec.type === 'histogram' || spec.type === 'bar') return spec.id;
-  return JSON.stringify([spec.x, spec.xExpr || '', spec.yExpr && spec.xExpr ? spec.ys : null]);
 }
 
 function matchSearch(query) {
@@ -201,6 +196,7 @@ export function dashboard(view, runs, selected, automatic, query, change, folds)
   const collapsed = new Set(folds.collapsed);
   const metrics = namesOf(runs, 'metrics');
   const allSettings = settings(view);
+  const loadDetail = detailLoader(selected);
   const styles = new Map();
   function stylesFor(field) {
     if (!field) return;
@@ -208,7 +204,14 @@ export function dashboard(view, runs, selected, automatic, query, change, folds)
     return styles.get(field);
   }
   const specOf = panel => ({ ...settings(view, panel.section), ...panel });
-  const resolved = panel => resolveAxis(selected, specOf(panel));
+  const resolved = new Map();
+  function chartSpec(panel) {
+    if (!resolved.has(panel)) {
+      const spec = resolveAxis(selected, specOf(panel));
+      resolved.set(panel, { spec, axis: axisKey(spec) });
+    }
+    return resolved.get(panel);
+  }
   const panelById = new Map(panels.map(panel => [panel.id, panel]));
   const byId = id => panelById.get(id);
   const panelOrder = () => layoutOrder(view.order, panelById.keys());
@@ -273,17 +276,20 @@ export function dashboard(view, runs, selected, automatic, query, change, folds)
     change('content');
   }
 
-  function zoom(spec, value) {
+  function zoom(panel, value) {
     unlockCursor();
-    zooms.set(spec.id, value && { ...value, axis: axisKey(spec) });
+    const { axis } = chartSpec(panel);
+    zooms.set(panel.id, value && { ...value, axis });
     if (allSettings.syncZoom) {
-      for (const panel of panels) {
-        if (panel.id !== spec.id && axisKey(resolved(panel)) === axisKey(spec)) {
-          zooms.set(panel.id, value && {x: value.x, axis: axisKey(spec)});
+      for (const other of panels) {
+        if (other.id !== panel.id && chartSpec(other).axis === axis) {
+          zooms.set(other.id, value && { x: value.x, axis });
         }
       }
     }
-    change('paint');
+    for (const chart of observers.values()) {
+      if (chart.id === panel.id || (allSettings.syncZoom && chart.axis === axis)) chart.updateZoom();
+    }
   }
 
   function cardFor(panel, large = false) {
@@ -302,7 +308,7 @@ export function dashboard(view, runs, selected, automatic, query, change, folds)
   }
 
   function populate(card, panel, large) {
-    const spec = resolved(panel);
+    const { spec, axis } = chartSpec(panel);
     const top = element('div','cardtop');
     const title = element('span','title',spec.title);
     title.title = spec.ys.join(', ') || spec.regex || spec.title;
@@ -312,13 +318,12 @@ export function dashboard(view, runs, selected, automatic, query, change, folds)
     if (!large) top.append(handle);
     top.append(title,element('div','spacer'));
     const request = spec.type === 'line' && detailRequest(selected, spec);
+    const sampled = request && selected.some(request.sampled);
     const badge = element('span','count',t('Sampled'));
-    badge.hidden = !request || !selected.some(request.sampled);
-    badge.title = t('Long series use peak-preserving sampling');
     top.append(badge);
-    if (zooms.get(panel.id)?.axis !== axisKey(spec)) zooms.delete(panel.id);
-    const range = zooms.get(panel.id);
-    if (range) top.append(button('reset',t('Reset zoom'),() => zoom(spec,null)));
+    if (zooms.get(panel.id)?.axis !== axis) zooms.delete(panel.id);
+    const reset = button('reset',t('Reset zoom'),() => zoom(panel,null));
+    top.append(reset);
     if (!large) {
       top.append(button('edit',t('Edit {0}', spec.title),() => edit(panel)));
       top.append(button('expand',t('Expand {0}', spec.title),() => {
@@ -364,46 +369,73 @@ export function dashboard(view, runs, selected, automatic, query, change, folds)
     card.append(top,area);
     if (!large) panelSize(card,view,panel,change);
     const canvas = element('canvas','');
-    canvas.setAttribute('aria-label',t('{0}. Drag to zoom, Shift-drag to zoom horizontally, double-click to reset.', spec.title));
+    canvas.setAttribute('aria-label',t('{0}. Drag a box to zoom, Shift-drag to zoom horizontally, double-click to reset.', spec.title));
     const tip = element('div','tip');
     tip.hidden = true;
     area.append(canvas,tip);
-    const axis = axisKey(spec);
     const sync = syncFor(axis, allSettings.syncHover, spec.id);
-    function mount() {
-      if (!range || badge.hidden || spec.xExpr) return draw(selected);
-      chart.controller = new AbortController();
-      const { signal } = chart.controller;
-      badge.textContent = t('Loading detail…');
-      loadDetail(selected, request, range.x, signal).then(runs => {
-        if (signal.aborted) return;
-        badge.textContent = runs.some(request.sampled) ? t('Sampled') : t('Full detail');
-        badge.title = t('Recomputed from original logs for the selected range');
-        chart.redraw = draw(runs);
-        chart.redraw?.();
-      }).catch(() => {
-        if (signal.aborted) return;
-        badge.textContent = t('Detail unavailable');
-        chart.redraw = draw(selected);
-        chart.redraw?.();
-      });
-      return () => {};
+    const options = { ...spec, zoom: zooms.get(panel.id) };
+    const chart = { id: spec.id, axis, sync, updateZoom };
+    function modelFor(data, zoom) {
+      const model = buildModel(data, { ...spec, zoom }, stylesFor(spec.groupBy));
+      if (spec.xLabel) model.xLabel = spec.xLabel;
+      if (spec.yLabel) model.yLabel = spec.yLabel;
+      return model;
     }
-    function draw(data) {
+    let overview, detail;
+    observers.set(card, chart);
+    try {
+      overview = modelFor(selected);
+      chart.redraw = plot(canvas, overview, options, value => zoom(panel, value), sync);
+    } catch (error) {
+      reset.hidden = !options.zoom;
+      badge.hidden = true;
+      area.replaceChildren(element('div','chart-message',error.message));
+      return;
+    }
+    async function updateZoom(initial = false) {
+      chart.controller?.abort();
+      chart.controller = null;
+      const range = zooms.get(spec.id);
+      options.zoom = range;
+      reset.hidden = !range;
+      if (!chart.redraw) return;
+      // A linked zoom can jump outside the last window. Fall back to the overview.
+      if (!range || (detail && (range.x[0] < detail.x[0] || range.x[1] > detail.x[1]))) detail = null;
+      const readLogs = range && sampled && !spec.xExpr && !spec.x.startsWith('config:') && (large || !expanded.open);
+      let preview = detail?.model ?? overview;
+      if (range && overview.groupSampled && !readLogs) preview = modelFor(selected, range);
+      if (!initial || preview !== overview) chart.redraw(preview);
+      if (detail?.full) return;
+      badge.hidden = !sampled && !preview.groupSampled;
+      badge.title = preview.groupSampled ? t('Grouped curves use a sample of the combined X values') :
+        t('Long series use peak-preserving sampling');
+      if (!readLogs) {
+        badge.textContent = t('Sampled');
+        return;
+      }
+      const controller = new AbortController();
+      chart.controller = controller;
+      const { signal } = controller;
+      badge.textContent = t('Loading detail…');
       try {
-        const model = buildModel(data, spec, stylesFor(spec.groupBy));
-        if (!model.series.length) throw new Error(t('No matching data for the selected runs and axes.'));
-        if (spec.xLabel) model.xLabel = spec.xLabel;
-        if (spec.yLabel) model.yLabel = spec.yLabel;
-        const options = { ...spec, zoom: zooms.get(spec.id) || null };
-        return plot(canvas,model,options,value => zoom(spec,value),sync);
-      } catch (error) {
-        area.replaceChildren(element('div','chart-message',error.message));
+        const runs = await loadDetail(request, range.x, signal);
+        if (signal.aborted) return;
+        const model = modelFor(runs, range);
+        detail = { x: range.x, model, full: !model.groupSampled && !runs.some(request.sampled) };
+        chart.redraw(model);
+        badge.textContent = detail.full ? t('Full detail') : t('Sampled');
+        badge.title = t('Recomputed from original logs for the selected range');
+      } catch {
+        if (!signal.aborted) {
+          controller.abort();
+          badge.textContent = t('Detail unavailable');
+        }
+      } finally {
+        if (chart.controller === controller) chart.controller = null;
       }
     }
-    const chart = { axis, sync };
-    observers.set(card, chart);
-    chart.redraw = mount();
+    updateZoom(true);
     resize.observe(card);
   }
 

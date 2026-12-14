@@ -52,9 +52,34 @@ export function dismissMenu() {
   const menu = $('#menu');
   menu.hidden = true;
   menu.replaceChildren();
+  if (menu.parentElement !== document.body) document.body.append(menu);
   if (anchor.hasAttribute('aria-haspopup')) anchor.setAttribute('aria-expanded', 'false');
   anchor = null;
 }
+
+export function navigateMenu(event, list, search) {
+  if (event.target === search) {
+    if (!['Enter', 'ArrowDown', 'ArrowUp'].includes(event.key)) return;
+    event.preventDefault();
+    const current = !search.value.trim() && list.querySelector('[aria-checked=true]');
+    const first = current || list.querySelector('button');
+    if (event.key === 'Enter') first?.click();
+    else if (event.key === 'ArrowDown') first?.focus();
+    else list.querySelector('button:last-child')?.focus();
+    return;
+  }
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+  event.preventDefault();
+  const items = [...list.querySelectorAll('button')];
+  const index = items.indexOf(event.target);
+  const next = {
+    ArrowDown: items[index + 1] || items[0],
+    ArrowUp: items[index - 1] || search || items.at(-1),
+    Home: items[0], End: items.at(-1),
+  };
+  next[event.key].focus();
+}
+
 export function initUI() {
   for (const node of document.querySelectorAll('[data-icon]')) node.innerHTML = icon(node.dataset.icon);
   const menu = $('#menu');
@@ -74,26 +99,7 @@ export function initUI() {
     if (!menu.contains(event.target)) return;
     const search = menu.querySelector('input');
     const list = menu.querySelector('[role=menu]');
-    if (event.target === search) {
-      if (!['Enter', 'ArrowDown', 'ArrowUp'].includes(event.key)) return;
-      event.preventDefault();
-      const current = !search.value.trim() && list.querySelector('[aria-checked=true]');
-      const first = current || list.querySelector('button');
-      if (event.key === 'Enter') first?.click();
-      else if (event.key === 'ArrowDown') first?.focus();
-      else list.querySelector('button:last-child')?.focus();
-      return;
-    }
-    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
-    event.preventDefault();
-    const items = [...list.querySelectorAll('button')];
-    const index = items.indexOf(event.target);
-    const next = {
-      ArrowDown: items[index + 1] || items[0],
-      ArrowUp: items[index - 1] || search || items.at(-1),
-      Home: items[0], End: items.at(-1),
-    };
-    next[event.key].focus();
+    navigateMenu(event, list, search);
   });
   window.addEventListener('resize', dismissMenu);
   $('main').addEventListener('scroll', dismissMenu);
@@ -104,6 +110,8 @@ export function popup(node, items, { alignTo, search, width } = {}) {
   if (anchor === node) return dismissMenu();
   dismissMenu();
   const menu = $('#menu');
+  // A modal dialog makes menus outside it inert.
+  node.closest('dialog')?.append(menu);
   anchor = node;
   if (node.hasAttribute('aria-haspopup')) node.setAttribute('aria-expanded', 'true');
   const list = element('div', 'menu-items');
@@ -278,6 +286,36 @@ export function smoothingStrength(value, onChange) {
   return group;
 }
 
+function axisChoices(keys) {
+  const axes = [['@auto',t('Auto')],['step',t('Step')],['time',t('Relative time')],['wall',t('Wall time')]];
+  const metrics = keys.map(key => [axes.some(([id]) => id === key) ? 'metric:' + key : key, key]);
+  return [axes, metrics];
+}
+
+export function axisPicker(trigger, keys, { configs = [], width, onChange } = {}) {
+  const [axes, metrics] = axisChoices(keys);
+  const sections = [[t('X-axis'), axes], [t('Metrics'), metrics], [t('Configuration'), configs.map(key => [key, key])]];
+  const label = element('span');
+  trigger.setAttribute('aria-haspopup', 'menu');
+  trigger.setAttribute('aria-expanded', 'false');
+  trigger.append(label);
+  trigger.insertAdjacentHTML('beforeend', icon('down'));
+  function show(value, text) {
+    trigger.value = value;
+    label.textContent = trigger.title = text;
+    trigger.setAttribute('aria-label', t('X-axis') + ' · ' + text);
+  }
+  const value = trigger.value || '@auto';
+  const selected = axes.find(([id]) => id === value) || metrics.find(([id]) => id === value);
+  show(value, selected?.[1] ?? value);
+  trigger.onclick = () => choiceMenu(trigger, sections, trigger.value, (value, text) => {
+    trigger.focus({ preventScroll: true });
+    if (trigger.value === value) return;
+    show(value, text);
+    onChange?.(value);
+  }, { search: t('Search X-axis options'), width: width ?? trigger.offsetWidth + 'px' });
+}
+
 export function controls(container, values, keys, onChange, targets = {}) {
   container.replaceChildren();
   for (const target of Object.values(targets)) target.replaceChildren();
@@ -321,32 +359,13 @@ export function controls(container, values, keys, onChange, targets = {}) {
     select('aggregate', t('Aggregate'), [['mean',t('Mean')],['median',t('Median')],['min',t('Min')],['max',t('Max')]]);
     select('range', t('Shading'), [['stddev',t('Std dev')],['stderr',t('Std error')],['minmax',t('Min / max')],['none',t('None')]]);
   }
-  const axes = [['@auto',t('Auto')],['step',t('Step')],['time',t('Relative time')],['wall',t('Wall time')]];
-  const metrics = keys.map(key => [axes.some(([id]) => id === key) ? 'metric:' + key : key, key]);
   if (targets.x) {
-    const label = element('span');
     const trigger = element('button');
-    trigger.setAttribute('aria-haspopup', 'menu');
-    trigger.setAttribute('aria-expanded', 'false');
-    trigger.append(label);
-    trigger.insertAdjacentHTML('beforeend', icon('down'));
-    function showAxis(text) {
-      label.textContent = trigger.title = text;
-      trigger.setAttribute('aria-label', t('X-axis') + ' · ' + text);
-    }
-    const selected = axes.find(([id]) => id === values.x) || metrics.find(([id]) => id === values.x);
-    showAxis(selected?.[1] ?? values.x);
-    trigger.onclick = () => choiceMenu(trigger, [[t('X-axis'), axes], [t('Metrics'), metrics]], values.x,
-      (value, text) => {
-        trigger.focus({ preventScroll: true });
-        if (values.x === value) return;
-        values.x = value;
-        showAxis(text);
-        onChange('x', value);
-      }, { search: t('Search X-axis options'), width: '380px' });
+    trigger.value = values.x;
+    axisPicker(trigger, keys, { width: '380px', onChange: value => onChange('x', value) });
     row('X', trigger, targets.x);
   } else {
-    select('x', t('X-axis'), axes.concat(metrics));
+    select('x', t('X-axis'), axisChoices(keys).flat());
   }
   select('smoothing', t('Smoothing'), [['twema','TWEMA'],['ema','EMA'],['running',t('Running average')],['gaussian',t('Gaussian')],['none',t('None')]]);
   const strength = smoothingStrength(values.factor, factor => {

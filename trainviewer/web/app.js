@@ -2,7 +2,7 @@ import { initSidebar } from './sidebar.js';
 import { bindLabels, locale, setLanguage, t } from './i18n.js';
 import { $, element, icon, initUI, popup, dismissMenu, askName, promptAction, controls } from './ui.js';
 import { Workspace, newView, namesOf, autoPanels, buildPanels, sectionTree, expandSection, addSection, metricLevels, setMetricDepth } from './workspace.js';
-import { clearCharts, dashboard, editingLayout, highlightRuns, resetZoom, settings, unlockCursor } from './panels.js';
+import { clearCharts, dashboard, chartsBusy, highlightRuns, resetZoom, settings, unlockCursor } from './panels.js';
 import { prepareRuns, visibleRuns, sidebar, compare } from './runs.js';
 import { runTable } from './run-table.js';
 import { logs } from './logs.js';
@@ -298,7 +298,7 @@ document.addEventListener('keydown', event => {
 });
 
 function busy() {
-  return document.body.classList.contains('resizing-side') || editingLayout() || $('#runs.dragging, .run-grid th.dragging') || !$('#menu').hidden || $('dialog[open]:not(#expanded, .media-dialog)') ||
+  return document.body.classList.contains('resizing-side') || chartsBusy() || $('#runs.dragging, .run-grid th.dragging, .plot canvas:active') || !$('#menu').hidden || $('dialog[open]:not(#expanded, .media-dialog)') ||
     $(':popover-open') || $('select:is(:active, :open)');
 }
 async function refresh(manual = false, ready) {

@@ -20,10 +20,17 @@ Open the [six-run demo](../README.md#try-it-with-six-offline-runs) or a folder o
 ## Build a chart
 
 1. Choose **Add panel**. Select a line chart to plot a metric over time. Scatter and bar charts compare the latest values. Histograms show the distribution at a recorded step.
-2. For the demo, set X to `tokens` and choose `train/loss` and `validation/loss` for Y. The regex `/loss$` matches both. To plot the gap, clear the regex, select only `validation/loss` and enter `y - ${train/loss}` as the Y expression.
-3. Drag the handle to move the chart within or between sections. Resize it from the bottom right. Use the view menu to duplicate a dashboard before trying a different layout.
+2. Search for `tokens` under **X-axis**. Under **Y-axis**, select `train/loss` and `validation/loss`, or click **Regex** and enter `/loss$` to match both.
+3. Choose a scale beside each numeric axis. Set limits in the original units under **Axes & legend**.
+   - **Linear** gives equal space to equal differences.
+   - **Log** shows positive values across orders of magnitude.
+   - **Sqrt** compresses large values more gently and includes zero. Negative values are hidden.
+   - **Symlog** keeps both signs and zero. It is nearly linear near zero and logarithmic farther away.
+4. Drag the handle to move the chart within or between sections. Resize it from the bottom right. Use the view menu to duplicate a dashboard before trying a different layout.
 
-Open **X** in the Metrics toolbar to search for a metric or choose step, relative time or wall time. **Auto** uses a shared W&B `define_metric` axis when available and falls back to step.
+To plot the loss gap, clear the regex, select only `validation/loss` and enter `y - ${train/loss}` under **Expressions → Y expression**.
+
+Use **X** in the Metrics toolbar to set the default horizontal axis. **Auto** uses a shared W&B `define_metric` axis when available and falls back to step.
 
 ### Navigate the metric tree
 
@@ -40,7 +47,8 @@ Fold a branch to hide its descendants. Press `/` to search and clear the search 
 ### Inspect a spike
 
 - Hover to read values. Click a line chart to lock the cursor and press Esc to release it. **Sync hover** links charts with matching X axes.
-- Drag to zoom, Shift-drag for horizontal zoom and double-click to reset. Long traces use peak-preserving samples. Zooming on a step, time or metric axis reloads the region from disk. **Full detail** means the viewer read that range without sampling. Custom X expressions use overview points.
+- Drag a box to zoom both axes. Hold **Shift** while dragging to zoom only the X axis. Double-click to reset. **Sync zoom** shares the X range across charts with the same axis.
+- Zoom shows the available points immediately. For sampled lines with step, time or a metric on the X axis, Train Viewer then reads the selected range from the logs. **Full detail** means all points in the range are available. Configuration fields and custom X expressions use the overview.
 - Under **Display**, choose TWEMA, EMA, running average or Gaussian smoothing. Drag the slider or enter a strength from `0.00` to `0.99`. Section and panel settings use the same controls.
 - Enable **Show raw values** to compare the trend with the recorded values. Smoothing uses the loaded points. Grouped curves interpolate within each run’s observed range.
 

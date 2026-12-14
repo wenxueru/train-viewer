@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildModel, groupName, validateSpec } from '../trainviewer/web/series.js';
+import { axisKey, buildModel, groupName, validateSpec } from '../trainviewer/web/series.js';
+import { detailLoader, detailRequest } from '../trainviewer/web/detail.js';
 
 const first = {
   name: 'baseline', group: 'model', color: '#123456', start: 100,
@@ -16,6 +17,64 @@ const second = {
   ...first, color: '#abcdef', config: { lr: '0.02' },
   metrics: { loss: [[0, 0, 100], [2, 4, 102]] },
 };
+
+test('linked axes distinguish X expressions that depend on the plotted Y metric', () => {
+  const key = (xExpr, y, regex) => axisKey({ x: 'step', xExpr, ys: [y], regex, yExpr: 'y * 5' });
+  assert.equal(key('x / 1000', 'loss'), key('x / 1000', 'accuracy'));
+  assert.equal(key('${tokens/y}', 'loss'), key('${tokens/y}', 'accuracy'));
+  assert.notEqual(axisKey({ xExpr: 'y', ys: ['loss'] }), axisKey({ xExpr: 'y', ys: ['accuracy'] }));
+  assert.notEqual(key('log(y)', 'loss'), key('log(y)', 'loss', 'val/.*'));
+});
+
+test('a sampled X axis only needs detail for runs contributing a Y series', () => {
+  const run = { ...first, sampled: ['tokens'] };
+  const needsDetail = key => detailRequest([run], { x: 'tokens', ys: [key] }).sampled(run);
+  assert.ok(needsDetail('loss'));
+  assert.ok(needsDetail('config:lr'));
+  assert.ok(!needsDetail('absent'));
+});
+
+test('linked charts share one log read per sampled run even if one chart closes', async t => {
+  const runs = [{ ...first, id: 'a', sampled: ['loss', 'val/loss'] }, second];
+  const load = detailLoader(runs);
+  const fetch = t.mock.method(globalThis, 'fetch', async (url, { signal }) => {
+    const params = new URL(url, 'http://localhost/').searchParams;
+    assert.equal(params.get('id'), 'a');
+    assert.deepEqual(params.getAll('key').sort(), ['loss', 'val/loss']);
+    assert.equal(signal.aborted, false);
+    return Response.json({ metrics: { loss: [[2, 3, 102]], 'val/loss': [[2, 4, 102]] }, sampled: [] });
+  });
+  const source = new AbortController();
+  const zoom = (key, signal) => load(detailRequest(runs, { x: 'step', ys: [key] }), [1, 3], signal);
+  const one = zoom('loss', source.signal);
+  const two = zoom('val/loss', new AbortController().signal);
+  source.abort();
+  const [, [refined, unchanged]] = await Promise.all([one, two]);
+  await assert.rejects(zoom('loss', source.signal), { name: 'AbortError' });
+  const last = new AbortController();
+  const cancelled = zoom('loss', last.signal);
+  last.abort();
+  await assert.rejects(cancelled, { name: 'AbortError' });
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.deepEqual(refined.metrics['val/loss'], [[2, 4, 102]]);
+  assert.deepEqual(refined.sampled, []);
+  assert.equal(unchanged, second);
+});
+
+test('zoom recovers a peak omitted by the combined wall-time sampling budget', () => {
+  const runs = [0, 1, 2].map(offset => ({
+    id: String(offset),
+    metrics: { loss: Array.from({ length: 3300 }, (_, step) => {
+      const time = 3 * step + offset;
+      return [step, time === 4802 ? 999 : 0, time];
+    }) },
+  }));
+  const spec = { ys: ['loss'], groupBy: 'all', x: 'wall' };
+  assert.equal(buildModel(runs, spec).groupSampled, true);
+  const detail = buildModel(runs, { ...spec, zoom: { x: [4801, 4803] } });
+  assert.equal(detail.groupSampled, false);
+  assert.equal(detail.series[0].points.find(p => p.x === 4802).y, 333);
+});
 
 test('line expressions join by step, omit missing values and preserve timestamps', () => {
   const [{ points }] = buildModel([first], {

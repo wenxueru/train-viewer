@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { lineSample, patterns } from './line-style.js';
-import { axes, valid, number } from './chart-axis.js';
+import { axes, scaleName, number } from './chart-axis.js';
 
 export { number };
 
@@ -72,12 +72,13 @@ function drawAxes(ctx, scales, model, width, height, colors) {
     left, top, right, bottom, px, py,
     xValue: position => x.value((position - left) / (right - left)),
     yValue: position => y.value((bottom - position) / (bottom - top)),
+    validX: x.valid, validY: y.valid,
     formatX: x.format, formatY: y.readout,
   };
 }
 
-function band(ctx, points, box, logY, opacity) {
-  const ribbon = points.filter(p => valid(p.low, logY) && valid(p.high, logY) && Number.isFinite(box.px(p.x)));
+function band(ctx, points, box, opacity) {
+  const ribbon = points.filter(p => box.validY(p.low) && box.validY(p.high) && box.validX(p.x));
   if (!ribbon.length) return;
   ctx.beginPath();
   for (const point of ribbon) ctx.lineTo(box.px(point.x), box.py(point.high));
@@ -87,10 +88,10 @@ function band(ctx, points, box, logY, opacity) {
   ctx.globalAlpha = 1;
 }
 
-function dots(ctx, points, key, box, options, radius) {
+function dots(ctx, points, key, box, radius) {
   ctx.beginPath();
   for (const point of points) {
-    if (!valid(point.x, options.logX) || !valid(point[key], options.logY)) continue;
+    if (!box.validX(point.x) || !box.validY(point[key])) continue;
     const x = box.px(point.x), y = box.py(point[key]);
     ctx.moveTo(x + radius, y);
     ctx.arc(x, y, radius, 0, 2 * Math.PI);
@@ -98,16 +99,18 @@ function dots(ctx, points, key, box, options, radius) {
   ctx.fill();
 }
 
-function stroke(ctx, line, key, box, options) {
+function stroke(ctx, line, key, box) {
   const { points, lineStyle } = line;
-  if (lineStyle === 'points') return dots(ctx, points, key, box, options, key === 'raw' ? 1 : 2);
+  if (lineStyle === 'points') return dots(ctx, points, key, box, key === 'raw' ? 1 : 2);
   ctx.setLineDash(patterns[lineStyle].dash);
   ctx.beginPath();
-  let connected = false;
-  let first, count = 0;
+  let connected = false, count = 0, first;
+  const isolated = [];
   for (const point of points) {
-    if (!valid(point.x, options.logX) || !valid(point[key], options.logY)) {
+    if (!box.validX(point.x) || !box.validY(point[key])) {
+      if (count === 1) isolated.push(first);
       connected = false;
+      count = 0;
       continue;
     }
     const x = box.px(point.x), y = box.py(point[key]);
@@ -120,20 +123,17 @@ function stroke(ctx, line, key, box, options) {
     }
   }
   ctx.stroke();
-  if (count === 1) {
-    ctx.beginPath();
-    ctx.arc(box.px(first.x), box.py(first[key]), 3, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  if (count === 1) isolated.push(first);
+  if (isolated.length) dots(ctx, isolated, key, box, 3);
 }
 
-function drawColumns(ctx, model, box, options, focus) {
+function drawColumns(ctx, model, box, focus) {
   const { px, py, bottom, left } = box;
-  const baseline = options.logY ? bottom : py(0);
+  const baseline = box.validY(0) ? py(0) : bottom;
   const categories = new Map();
   for (const line of model.series) {
     for (const p of line.points) {
-      if (!valid(p.y, options.logY)) continue;
+      if (!box.validY(p.y)) continue;
       if (!categories.has(p.x)) categories.set(p.x, []);
       categories.get(p.x).push({ p, line });
     }
@@ -142,16 +142,16 @@ function drawColumns(ctx, model, box, options, focus) {
   for (const [x, entries] of categories) {
     const width = histogram ? 0 : Math.min(72, Math.abs(px(x + 1) - px(x)) * 0.76 / entries.length);
     for (const [index, { p, line }] of entries.entries()) {
-      const start = histogram ? (valid(p.x0, options.logX) ? px(p.x0) : left) :
+      const start = histogram ? (box.validX(p.x0) ? px(p.x0) : left) :
         px(x) + (index - entries.length / 2) * width;
       const end = histogram ? px(p.x1) : start + width;
-      if (histogram && !valid(p.x1, options.logX)) continue;
+      if (histogram && !(end > start)) continue;
       const gap = end - start > 4 ? 1 : 0;
       ctx.fillStyle = line.color;
       const opacity = focus && !focus.has(line) ? 0.16 : 1;
       ctx.globalAlpha = (histogram ? 0.53 : line.secondary ? 0.58 : 0.9) * opacity;
       ctx.fillRect(start + gap, baseline, end - start - gap, py(p.y) - baseline);
-      if (valid(p.low, options.logY) && valid(p.high, options.logY)) {
+      if (box.validY(p.low) && box.validY(p.high)) {
         ctx.globalAlpha = opacity;
         ctx.strokeStyle = line.color;
         ctx.beginPath();
@@ -171,7 +171,7 @@ function drawSeries(ctx, model, box, options, focus) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   if (model.type === 'bar' || model.type === 'histogram') {
-    drawColumns(ctx, model, box, options, focus);
+    drawColumns(ctx, model, box, focus);
   } else {
     const ordered = focus ? [...model.series.filter(line => !focus.has(line)), ...focus] : model.series;
     for (const line of ordered) {
@@ -180,17 +180,17 @@ function drawSeries(ctx, model, box, options, focus) {
       ctx.strokeStyle = ctx.fillStyle = line.color;
       if (model.type === 'scatter') {
         ctx.globalAlpha = 0.83 * opacity;
-        dots(ctx, line.points, 'y', box, options, active ? 6 : 4);
+        dots(ctx, line.points, 'y', box, active ? 6 : 4);
       } else {
-        band(ctx, line.points, box, options.logY, opacity);
+        band(ctx, line.points, box, opacity);
         if (options.raw && line.points.some(p => p.raw !== undefined && p.raw !== p.y)) {
           ctx.globalAlpha = 0.19 * opacity;
           ctx.lineWidth = 1;
-          stroke(ctx, line, 'raw', box, options);
+          stroke(ctx, line, 'raw', box);
         }
         ctx.globalAlpha = opacity;
         ctx.lineWidth = active ? 3 : 1.9;
-        stroke(ctx, line, 'y', box, options);
+        stroke(ctx, line, 'y', box);
       }
     }
   }
@@ -213,8 +213,11 @@ function render(canvas, model, options, focus, lookup) {
   if (!scales) {
     ctx.textAlign = 'center';
     ctx.fillStyle = colors.sub;
+    const names = [scaleName(options, 'x'), scaleName(options, 'y')];
     const message = options.zoom ? t('No points here · Double-click to reset') :
-      options.logX || options.logY ? t('No positive values for log scale') : t('No data in range');
+      !model.series.length ? t('No matching data for the selected runs and axes.') :
+      names.includes('log') ? t('No positive values for log scale') :
+      names.includes('sqrt') ? t('No nonnegative values for sqrt scale') : t('No data in range');
     ctx.fillText(message, width / 2, height / 2);
     return;
   }
@@ -223,10 +226,20 @@ function render(canvas, model, options, focus, lookup) {
   if (model.type === 'line') {
     // The horizontal axis may be an arbitrary metric. Sort only the lookup
     // index and leave the trace in its original recording order.
-    box.lookup = lookup || model.series.map(line => line.points.filter(point => {
-      const x = box.px(point.x), y = box.py(point.y);
-      return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
-    }).sort((a, b) => a.x - b.x));
+    box.lookup = lookup || model.series.map(line => {
+      const visible = [];
+      for (const point of line.points) {
+        const x = box.px(point.x);
+        if (!(x >= box.left && x <= box.right)) continue;
+        const y = box.py(point.y);
+        if (y >= box.top && y <= box.bottom) visible.push(point);
+        else if (options.raw && box.validY(point.raw)) {
+          const raw = box.py(point.raw);
+          if (raw >= box.top && raw <= box.bottom) visible.push({ x: point.x, y: point.raw });
+        }
+      }
+      return visible.sort((a, b) => a.x - b.x);
+    });
   }
   return box;
 }
@@ -276,8 +289,9 @@ function nearest(model, box, target, pointerY) {
     let nearest, distance = Infinity;
     for (const p of line.points) {
       if (model.type === 'bar' && p.x !== Math.round(target)) continue;
-      if (model.type === 'histogram' && (target < p.x0 || target > p.x1)) continue;
-      const x = box.px(p.x);
+      const histogram = model.type === 'histogram';
+      if (histogram && (target < p.x0 || target > p.x1 || box.px(p.x1) <= box.left)) continue;
+      const x = histogram ? cursor : box.px(p.x);
       if (!(box.left <= x && x <= box.right)) continue;
       const y = box.py(p.y);
       if (!(box.top <= y && y <= box.bottom)) continue;
@@ -353,7 +367,7 @@ function showTip(tip, guide, model, options, box, target, pointerY, focus) {
 function selection(start, end, singleAxis, box) {
   const x = [Math.min(start.x, end.x), Math.max(start.x, end.x)];
   const y = [Math.min(start.y, end.y), Math.max(start.y, end.y)];
-  const both = !singleAxis && y[1] - y[0] >= 8;
+  const both = !singleAxis && y[1] - y[0] >= 3;
   return { x, y: both ? y : [box.top, box.bottom], both };
 }
 
@@ -364,8 +378,14 @@ export function plot(canvas, model, options, onZoom, sync) {
   const tip = canvas.nextElementSibling;
   const guide = part(area, 'chart-guide');
   const rect = part(area, 'chart-selection');
-  if (options.legend && model.series.length) legend(area, model.series, sync);
-  const keys = area.querySelectorAll('.chart-key');
+  let keys, pendingModel;
+  function setModel(next) {
+    model = next;
+    area.querySelector('.chart-legend')?.remove();
+    if (options.legend && model.series.length) legend(area, model.series, sync);
+    keys = area.querySelectorAll('.chart-key');
+  }
+  setModel(model);
   const lockable = model.type === 'line';
   if (lockable) canvas.setAttribute('aria-description', t('Click to lock the cursor. Click again or press Esc to release.'));
   let box, start, focus;
@@ -389,14 +409,18 @@ export function plot(canvas, model, options, onZoom, sync) {
   function clear() {
     start = null;
     rect.hidden = true;
-    receive(null);
+    if (pendingModel) {
+      if (pendingModel !== model) setModel(pendingModel);
+      pendingModel = null;
+      paint();
+    } else receive(null);
     sync.publish(null);
   }
   function receive(value) {
     const fixed = sync.lockedValue;
     guide.classList.toggle('locked', fixed != null);
     tip.classList.toggle('locked', fixed != null);
-    if (box) showTip(tip, guide, model, options, box, fixed ?? value, null, focus);
+    if (box && !start) showTip(tip, guide, model, options, box, fixed ?? value, null, focus);
     else tip.hidden = guide.hidden = true;
   }
   sync.subscribe(receive);
@@ -405,6 +429,7 @@ export function plot(canvas, model, options, onZoom, sync) {
     clear();
     canvas.setPointerCapture(event.pointerId);
     start = pointer(event);
+    tip.hidden = guide.hidden = true;
   };
   canvas.onpointermove = event => {
     if (!box) return;
@@ -429,15 +454,17 @@ export function plot(canvas, model, options, onZoom, sync) {
     const end = pointer(event);
     const clicked = Math.abs(end.y - start.y) < 5 && end.x === event.offsetX && end.y === event.offsetY;
     const { x, y, both } = selection(start, end, event.shiftKey, box);
-    clear();
     if (x[1] - x[0] < 5) {
+      const value = box.xValue(end.x);
+      clear();
       if (lockable && clicked) {
-        sync.toggle(box.xValue(end.x));
+        sync.toggle(value);
       }
       return;
     }
     const zoom = { x: x.map(box.xValue) };
     if (both) zoom.y = [box.yValue(y[1]), box.yValue(y[0])];
+    clear();
     onZoom(zoom);
   };
   canvas.onpointercancel = canvas.onpointerleave = clear;
@@ -445,8 +472,13 @@ export function plot(canvas, model, options, onZoom, sync) {
     clear();
     onZoom(null);
   };
-  return () => {
-    tip.hidden = guide.hidden = rect.hidden = true;
+  return next => {
+    // Keep the pointer's coordinate system fixed until the drag ends.
+    if (start) {
+      pendingModel = next ?? pendingModel ?? model;
+      return;
+    }
+    if (next && next !== model) setModel(next);
     paint();
   };
 }

@@ -142,6 +142,14 @@ export function metricKey(axis) {
   return /^metric:(@auto|step|time|wall)$/.test(axis) ? axis.slice(7) : axis;
 }
 
+export function axisKey(spec) {
+  if (spec.type === 'histogram' || spec.type === 'bar') return spec.id;
+  const expr = spec.xExpr || '';
+  // Only a bare y refers to the plotted metric. A named field is shared by panels.
+  const usesY = /\by\b/.test(expr.replace(/\$\{[^{}]+\}/g, ' '));
+  return JSON.stringify([spec.x, expr, usesY ? [spec.ys, spec.regex || ''] : null]);
+}
+
 export function chartKeys(runs, spec) {
   const keys = new Set(spec.ys);
   if (spec.regex) {
@@ -309,20 +317,27 @@ function interpolator(points) {
 }
 
 function groupedLine(lines, spec) {
-  if (lines.length === 1) return lines[0];
+  if (lines.length === 1) return { points: lines[0], sampled: false };
   const xs = new Set();
   for (const line of lines) for (const p of line) xs.add(p.x);
-  const axis = [...xs].sort((a, b) => a - b);
+  let axis = [...xs].sort((a, b) => a - b);
+  // Spend the group budget on the visible interval, keeping a neighbor on each side.
+  const limit = 8192;
+  if (axis.length > limit && spec.zoom) {
+    const [low, high] = spec.zoom.x;
+    const first = axis.findIndex(x => x >= low);
+    const last = axis.findLastIndex(x => x <= high);
+    axis = axis.slice(Math.max(0, (first < 0 ? axis.length : first) - 1), last + 2);
+  }
   const sample = lines.map(interpolator);
   const result = [];
-  // A union of unrelated wall clocks can otherwise grow with every new run.
-  const count = Math.min(axis.length, 8192);
+  const count = Math.min(axis.length, limit);
   for (let i = 0; i < count; i++) {
     const x = axis[count === 1 ? 0 : Math.round(i * (axis.length - 1) / (count - 1))];
     const aligned = sample.map(at => at(x)).filter(Boolean);
     result.push(aggregate(aligned, spec, x));
   }
-  return result;
+  return { points: result, sampled: count < axis.length };
 }
 
 function histogram(runs, spec) {
@@ -360,6 +375,7 @@ export function buildModel(runs, options, styles) {
 
   const keys = chartKeys(runs, spec);
   const series = [];
+  let groupSampled = false;
   const factor = Math.max(0, Math.min(0.99, spec.factor ?? 0.7));
   const bar = spec.type === 'bar';
   for (const [slot, [id, members]] of [...groups].entries()) {
@@ -380,7 +396,9 @@ export function buildModel(runs, options, styles) {
       if (!lines.length) continue;
       let points;
       if (spec.type === 'line') {
-        points = groupedLine(lines, spec);
+        const line = groupedLine(lines, spec);
+        points = line.points;
+        groupSampled ||= line.sampled;
       } else {
         const latest = lines.map(line => line[0]);
         const x = bar ? slot : center(latest.map(p => p.x), spec.aggregate);
@@ -397,7 +415,7 @@ export function buildModel(runs, options, styles) {
   const xKind = !spec.xExpr && Object.hasOwn(axes, spec.x) ? spec.x : 'metric';
   const xLabel = spec.xExpr || (axes[xKind] ? t(axes[xKind]) : metricKey(spec.x));
   return {
-    type: spec.type, series,
+    type: spec.type, series, groupSampled,
     xKind: bar ? 'category' : xKind,
     xLabel: bar ? (spec.groupBy ? t('Group') : t('Run')) : xLabel,
     yLabel: spec.yExpr || keys.join(', '),

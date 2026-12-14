@@ -39,8 +39,9 @@
 .chart-guide.locked { border-left: 1px solid var(--brand) }
 .plot .tip.locked { border-color: var(--brand) }
 .chart-selection {
-  background: color-mix(in srgb, var(--brand) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--brand) 70%, transparent);
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
+  border: 1.5px solid var(--brand);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--panel) 65%, transparent);
 }
 .chart-point {
   width: 8px;
