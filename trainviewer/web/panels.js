@@ -2,6 +2,7 @@ import { t } from './i18n.js';
 import { axisKey, buildModel, groupStyles, resolveAxis } from './series.js';
 import { detailRequest, detailLoader } from './detail.js';
 import { plot } from './charts.js';
+import { panelGrid, updateCapacity } from './panel-grid.js';
 import { editPanel } from './editor.js';
 import { $, icon, button, element, popup, defaults, controls, promptAction, empty } from './ui.js';
 import { namesOf, sectionPath, expandSection, sectionTree, visibleSections, addSection, buildPanels, layoutOrder, moveBefore } from './workspace.js';
@@ -13,24 +14,11 @@ const observers = new Map();
 const mounts = new WeakMap();
 const resize = new ResizeObserver(entries => {
   for (const {target} of entries) {
-    if (target === content.parentElement) balanceGrids();
+    if (target === content.parentElement) updateCapacity(content);
     else observers.get(target)?.redraw?.();
   }
 });
 
-// Distribute panels across the minimum number of rows. Full-width cards use native auto-fit.
-function balanceGrids() {
-  const grids = content.querySelectorAll('.grid:has(> :nth-child(4)):not(:has(.wide))');
-  const columns = Array.from(grids, grid => {
-    const style = getComputedStyle(grid);
-    const gap = parseFloat(style.columnGap);
-    const min = parseFloat(style.getPropertyValue('--width'));
-    const capacity = Math.max(1, Math.floor((grid.clientWidth + gap) / (min + gap)));
-    const count = grid.childElementCount;
-    return Math.ceil(count / Math.ceil(count / capacity));
-  });
-  grids.forEach((grid, i) => grid.style.setProperty('--columns', columns[i]));
-}
 // Reserve the grid positions, but only build controls and canvases near the viewport.
 const visibility = new IntersectionObserver(entries => {
   for (const {target: card, isIntersecting} of entries) {
@@ -155,41 +143,6 @@ function makeDraggable(handle, item, source, drop) {
   };
 }
 
-function panelSize(card, view, panel, change) {
-  const size = view.sizes[panel.id] || {};
-  const grip = element('div', 'size-grip');
-  grip.title = t('Drag to resize · Double-click to reset');
-  grip.ondblclick = () => {
-    delete view.sizes[panel.id];
-    change('content');
-  };
-  grip.onpointerdown = event => {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    grip.setPointerCapture(event.pointerId);
-    const initial = card.querySelector('.plot').clientHeight;
-    const startX = event.clientX, startY = event.clientY;
-    const wasWide = !!size.wide;
-    dragging = card;
-    grip.onpointermove = e => {
-      const widthChange = e.clientX - startX;
-      if (Math.abs(widthChange) > 32) {
-        size.wide = widthChange > 0;
-        card.classList.toggle('wide', size.wide);
-      }
-      size.height = Math.min(900, Math.max(140, initial + e.clientY - startY));
-      card.style.setProperty('--plot-height', size.height + 'px');
-    };
-    grip.onlostpointercapture = () => {
-      dragging = null;
-      grip.onpointermove = null;
-      view.sizes[panel.id] = size;
-      change(wasWide === !!size.wide ? 'save' : 'content');
-    };
-  };
-  card.append(grip);
-}
-
 export function dashboard(view, runs, selected, automatic, query, change, folds) {
   const panels = buildPanels(view, automatic);
   const { roots, names } = sectionTree(view, panels);
@@ -298,7 +251,7 @@ export function dashboard(view, runs, selected, automatic, query, change, folds)
       card.id = 'panel-' + panel.id;
       const size = view.sizes[panel.id];
       if (size?.wide) card.classList.add('wide');
-      if (size?.height) card.style.setProperty('--plot-height', size.height + 'px');
+      if (size?.height) card.style.setProperty('--saved-height', size.height + 'px');
       mounts.set(card, () => populate(card, panel, false));
       visibility.observe(card);
     } else {
@@ -367,7 +320,7 @@ export function dashboard(view, runs, selected, automatic, query, change, folds)
     }
     const area = element('div','plot');
     card.append(top,area);
-    if (!large) panelSize(card,view,panel,change);
+    if (!large) attachGrip(card, panel.id);
     const canvas = element('canvas','');
     canvas.setAttribute('aria-label',t('{0}. Drag a box to zoom, Shift-drag to zoom horizontally, double-click to reset.', spec.title));
     const tip = element('div','tip');
@@ -544,24 +497,28 @@ export function dashboard(view, runs, selected, automatic, query, change, folds)
   } catch (error) {
     return empty(t('Invalid regular expression'),error.message);
   }
-  content.dataset.layout = ['comfortable','compact','single'][view.layout];
   const available = new Set(autoKeys(selected));
   const visible = visibleSections(roots, p =>
     (p.id.startsWith('user:') || view.overrides[p.id] || available.has(p.id)) &&
     (!query || [p.title, p.section, sectionLabel(p.section), ...p.ys, p.regex || ''].some(matches)), !query);
 
-  function renderBranches(container, siblings) {
+  const attachGrip = panelGrid(content, view, () => change('save'), card => { dragging = card; });
+  resize.observe(content.parentElement);
+
+  function renderBranches(container, siblings, depth = 0) {
     for (const branch of siblings) {
       const { name, children, panels, empty } = branch;
       const node = element('div','metric-branch');
       node.setAttribute('role','group');
       node.setAttribute('aria-label',sectionLabel(name));
-      node.append(sectionHeader(branch, siblings));
+      const header = sectionHeader(branch, siblings);
+      header.style.setProperty('--depth', depth);
+      node.append(header);
       container.append(node);
       if (collapsed.has(name)) continue;
       if (children.length) {
         const nested = element('div','section-children');
-        renderBranches(nested, children);
+        renderBranches(nested, children, depth + 1);
         node.append(nested);
       }
       if (!panels.length && !empty) continue;
@@ -576,10 +533,9 @@ export function dashboard(view, runs, selected, automatic, query, change, folds)
     }
   }
   renderBranches(content, visible);
-  if (view.layout !== 2) resize.observe(content.parentElement);
   if (!content.childElementCount) {
     if (query) empty(t('No matches'),t('Try another search.'));
-    else empty(t('No panels'),t('Add a panel or enable automatic panels in the layout menu.'));
+    else empty(t('No panels'),t('Add a panel or enable automatic panels in Display.'));
   }
 }
 

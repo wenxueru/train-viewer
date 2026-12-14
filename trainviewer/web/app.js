@@ -150,7 +150,6 @@ $('#views').onclick = event => {
 
 function updateLayout() {
   const view = workspace.view;
-  $('#layout').selectedIndex = view.layout;
   $('#automatic').checked = view.automatic;
   $('#restorePanels').hidden = !view.omitted.length;
   const depth = $('#depth');
@@ -163,10 +162,6 @@ function updateLayout() {
   depth.value = current;
 }
 
-$('#layout').onchange = event => {
-  workspace.view.layout = event.target.selectedIndex;
-  change('content');
-};
 $('#depth').onchange = event => {
   const value = event.target.value;
   setMetricDepth(workspace.view, automatic, value === 'all' ? 'all' : Number(value));

@@ -1,11 +1,23 @@
 import { t } from './i18n.js';
 
+const defaultColumns = 3;
+
 export function newView(name, automatic = true) {
   return {
-    name, automatic, hidden: [], groupBy: '', tab: 'metrics', layout: 0, metricDepth: 1,
+    name, automatic, hidden: [], groupBy: '', tab: 'metrics', panelColumns: defaultColumns, metricDepth: 1,
     settings: {}, custom: [], omitted: [], overrides: {}, sizes: {},
     sections: [], sectionSettings: {}, order: [], collapsed: [],
   };
+}
+
+export function resetPanelGrid(view) {
+  view.panelColumns = defaultColumns;
+  delete view.panelHeight;
+  // Reset heights from older views, including panels hidden by a search or fold.
+  for (const [id, size] of Object.entries(view.sizes)) {
+    if (size.wide) delete size.height;
+    else delete view.sizes[id];
+  }
 }
 
 function initialWorkspace() {
@@ -32,6 +44,11 @@ export class Workspace {
     if (!response.ok) throw new Error(t('Could not load saved views'));
     const data = await response.json();
     this.data = data.views?.length ? data : initialWorkspace();
+    for (const view of this.data.views) {
+      // Older views used Comfortable, Compact and Single column presets.
+      view.panelColumns ??= [defaultColumns, 4, 1][view.layout] ?? defaultColumns;
+      delete view.layout;
+    }
     this.revision = response.headers.get('ETag');
     this.pending = false;
     this.notify('');

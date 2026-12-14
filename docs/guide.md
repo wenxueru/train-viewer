@@ -26,7 +26,8 @@ Open the [six-run demo](../README.md#try-it-with-six-offline-runs) or a folder o
    - **Log** shows positive values across orders of magnitude.
    - **Sqrt** compresses large values more gently and includes zero. Negative values are hidden.
    - **Symlog** keeps both signs and zero. It is nearly linear near zero and logarithmic farther away.
-4. Drag the handle to move the chart within or between sections. Resize it from the bottom right. Use the view menu to duplicate a dashboard before trying a different layout.
+4. Drag the top-left handle to move one chart within or between sections.
+5. Drag a chart’s bottom-right corner to resize panels across the view. Move sideways to change the column count or vertically to adjust height. Double-click the corner to reset. With the handle focused, use the arrow keys to resize or **Home** to reset.
 
 To plot the loss gap, clear the regex, select only `validation/loss` and enter `y - ${train/loss}` under **Expressions → Y expression**.
 

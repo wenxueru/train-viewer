@@ -109,16 +109,14 @@ kbd { font-family: inherit; font-size: 11px; border: 1px solid var(--border); pa
 .group:hover { background: none; color: var(--brand) }
 .group svg { color: var(--sub); width: 15px }
 .group[aria-expanded=false] svg { transform: rotate(-90deg) }
-.grid { --width: 350px; display: grid; grid-template-columns: repeat(var(--columns, auto-fit),minmax(min(100%,var(--width)),1fr)); gap: var(--gap) }
-[data-layout=compact] .grid { --width: 278px; --plot-height: clamp(165px, 20vh, 240px); gap: 12px }
-[data-layout=compact] .metric-card .cardtop { padding: 7px 9px 4px }
-[data-layout=single] .grid { --width: 100% }
+.grid { display: grid; grid-template-columns: repeat(min(var(--columns), var(--capacity)), minmax(0, 1fr)); gap: var(--gap) }
+.grid .metric-card { --plot-height: var(--panel-height, var(--saved-height, clamp(202px, 25vh, 318px))) }
 .card,.sheet { background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow); border-radius: 12px; min-width: 0; overflow: hidden }
 .cardtop { padding: 13px 13px 8px 17px }
 .title { font-weight: 600; letter-spacing: -.2px; font-size: 14px }
 .cardtop .icon { width: 26px; height: 26px }
 .cardtop svg { width: 15px; height: 15px }
-.plot { height: var(--plot-height,clamp(202px,25vh,318px)); margin: 0 14px 10px 11px; position: relative }
+.plot { height: var(--plot-height); margin: 0 14px 10px 11px; position: relative }
 canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none }
 .tip { position: absolute; pointer-events: none; background: var(--panel); padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 12px; box-shadow: var(--floating); max-width: 85%; max-height: 90%; overflow: hidden; font-variant-numeric: tabular-nums }
 .tiprow { gap: 6px; margin-top: 4px; color: var(--label) }
@@ -163,24 +161,18 @@ dialog .plot { height: 68vh }
 .strength:disabled input[type=number], .strength:enabled output { display: none }
 .strength:disabled input { cursor: default }
 #action select { width: 134px; font-size: 12px; padding-inline: 6px; text-overflow: ellipsis }
-.section-header { display: flex; align-items: center; gap: 6px; margin: 18px 0 10px }
-#content > .metric-branch > .section-header .title { font-size: 16px; font-weight: 650 }
-#content > .metric-branch:first-child > .section-header { margin-top: 14px }
-.section-children { --indent: clamp(12px, 2cqw, 19px); margin-left: 7px; padding-left: var(--indent) }
-.section-children > .metric-branch { position: relative }
-.section-children > .metric-branch::before { content: ""; position: absolute; left: calc(-1 * var(--indent)); top: -14px; bottom: 0; border-left: 1px solid var(--border) }
-.section-children > .metric-branch:first-child::before { top: -6px }
-.section-children > .metric-branch:last-child::before { bottom: auto; height: 27px }
-.section-children > .metric-branch:only-child::before { height: 19px }
-.section-children .section-header { position: relative; margin-block: 6px }
-.section-children .section-header::before { content: ""; position: absolute; right: 100%; width: var(--indent); border-top: 1px solid var(--border) }
-.section-children + .grid, .metric-branch:has(.grid) + .metric-branch { margin-top: 14px }
+.section-header { display: flex; align-items: center; gap: 6px; margin-top: 16px }
+.section-header .title { font-size: 16px; font-weight: 650 }
+.section-header + .grid { margin-top: 8px }
+.section-children .section-header { margin: 4px 0 0 min(40%, calc(var(--depth) * 23px)) }
+.section-children .group:not(:hover) { color: var(--label) }
+.section-children .group .title { font-size: 14px; font-weight: 600 }
+.section-children .group .count { background: none; padding: 0; color: var(--sub); font-weight: 500 }
+.section-children + .grid, .section-children .metric-branch:has(.grid) + .metric-branch { margin-top: 16px }
 .section-header .icon { height: 26px; width: 29px }
-.section-header .title { font-size: 15px }
 .metric-card { position: relative; display: flex; flex-direction: column }
 /* Empty cards occupy exactly the same grid space as the toolbar and plot. */
-.metric-card:empty::before { content: ''; height: calc(var(--plot-height,clamp(202px,25vh,318px)) + 55px) }
-[data-layout=compact] .metric-card:empty::before { height: calc(var(--plot-height) + 47px) }
+.metric-card:empty::before { content: ''; height: calc(var(--plot-height) + 55px) }
 .metric-card .plot { flex-grow: 1; min-height: 0 }
 .metric-card:hover,.metric-card:focus-within { border-color: color-mix(in srgb, var(--brand) 32%, var(--border)) }
 .metric-card .cardtop .icon:hover { background: var(--tint); color: var(--brand) }
@@ -193,9 +185,14 @@ dialog .plot { height: 68vh }
 .handle:hover { opacity: 1 }
 .moving { opacity: .55 }
 .drop-target { outline: 2px solid var(--brand); border-radius: 10px }
-.size-grip { cursor: nwse-resize; position: absolute; right: 2px; bottom: 2px; width: 17px; height: 17px; touch-action:none }
+.size-grip { cursor: nwse-resize; position: absolute; right: 2px; bottom: 2px; width: 22px; height: 22px; touch-action: none }
 .size-grip::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 10px; height: 10px; background: linear-gradient(135deg,transparent 50%,var(--sub) 50% 58%,transparent 58% 78%,var(--sub) 78% 86%,transparent 86%); opacity: .35 }
-.size-grip:hover::after { opacity: 1 }
+.size-grip:is(:hover,:active,:focus-visible)::after { --sub: var(--brand); opacity: 1 }
+.size-hint {
+  position: fixed; z-index: 10; pointer-events: none; background: var(--ink); color: var(--page);
+  border-radius: 6px; padding: 5px 9px; box-shadow: var(--floating);
+  font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
 #expanded .cardtop { padding-right: 46px }
 .chart-message,.new-slot { display: grid; place-items: center; text-align: center; height: 100%; color: var(--sub); font-size: 13px; overflow-wrap: anywhere }
 .new-slot { border: 1px dashed var(--border); min-height: 86px; border-radius: 10px; background: var(--panel) }

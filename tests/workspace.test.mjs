@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   Workspace, autoPanels, buildPanels, expandSection, layoutOrder, metricLevels, moveBefore, newView,
-  sectionTree, setMetricDepth, visibleSections,
+  resetPanelGrid, sectionTree, setMetricDepth, visibleSections,
 } from '../trainviewer/web/workspace.js';
 import { format, prepareRuns, reorderRuns, visibleRuns } from '../trainviewer/web/runs.js';
 import { buildModel, groupName, groupStyles } from '../trainviewer/web/series.js';
@@ -227,6 +227,36 @@ test('changing the root order at a shallow depth preserves hidden branch order',
   setMetricDepth(view, automatic, 2);
   assert.deepEqual(tree().roots.map(node => node.name), ['eval', 'train']);
   assert.deepEqual(tree().roots[1].children.map(node => node.name), ['train/b', 'train/a']);
+});
+
+test('panel presets migrate and resized views keep their own grid and run table columns', async ctx => {
+  const workspace = new Workspace(() => {});
+  let saved = { active: 1, views: [{ layout: 0 }, { layout: 1, columns: ['step'] }, { layout: 2 }] };
+  ctx.mock.method(globalThis, 'fetch', async (_, options) => {
+    if (options?.method === 'PUT') saved = JSON.parse(options.body);
+    return Response.json(saved, { headers: { ETag: '"1"' } });
+  });
+  await workspace.load();
+  assert.deepEqual(workspace.data.views.map(view => view.panelColumns), [3, 4, 1]);
+  workspace.view.panelColumns = 2;
+  workspace.view.panelHeight = 260;
+  workspace.changed();
+  await workspace.flush();
+  await workspace.load();
+  assert.deepEqual(workspace.data.views, [
+    { panelColumns: 3 }, { panelColumns: 2, panelHeight: 260, columns: ['step'] }, { panelColumns: 1 },
+  ]);
+});
+
+test('resetting the grid clears legacy heights across sections and keeps full-width panels', () => {
+  const view = newView('Overview');
+  view.panelColumns = 4;
+  view.panelHeight = 280;
+  view.sizes = { 'metric:train/loss': { height: 400 }, 'metric:eval/loss': { height: 330, wide: true } };
+  resetPanelGrid(view);
+  assert.equal(view.panelColumns, newView('Overview').panelColumns);
+  assert.equal(view.panelHeight, undefined);
+  assert.deepEqual(view.sizes, { 'metric:eval/loss': { wide: true } });
 });
 
 test('recovering an unsaved view as a copy keeps the empty workspace independent', async ctx => {
