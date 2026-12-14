@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { axes } from '../trainviewer/web/chart-axis.js';
+import { axes, elapsedLabel } from '../trainviewer/web/chart-axis.js';
+
+test('elapsed time distinguishes missing timestamps from the start of a run', () => {
+  const start = 1700000000;
+  assert.deepEqual([undefined, 0, start + 0.001 - start, 61.9, 3600, 86400, 184500].map(elapsedLabel),
+    ['—', '0s', '1ms', '1m 1s', '1h', '1d', '2d 3h 15m']);
+});
 
 test('synchronized zoom carries data values across linear and log panels', () => {
   const points = [{ x: 0, y: -1 }, { x: 10, y: 0.02 }, { x: 100, y: 0.1 }];

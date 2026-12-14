@@ -58,6 +58,7 @@ test('linked charts share one log read per sampled run even if one chart closes'
   assert.equal(fetch.mock.callCount(), 1);
   assert.deepEqual(refined.metrics['val/loss'], [[2, 4, 102]]);
   assert.deepEqual(refined.sampled, []);
+  assert.equal(buildModel([refined], { ys: ['loss'] }).series[0].points[0].elapsed, 2);
   assert.equal(unchanged, second);
 });
 
@@ -81,7 +82,7 @@ test('line expressions join by step, omit missing values and preserve timestamps
     x: 'tokens', ys: ['loss'], xExpr: 'x / 1000',
     yExpr: 'abs(y - ${val/loss}) * ${config:batch} / 2^2',
   }).series;
-  assert.deepEqual(points, [{ x: 1, y: 32 }]);
+  assert.deepEqual(points, [{ x: 1, y: 32, elapsed: 1 }]);
   const times = x => buildModel([first], { x, ys: ['loss'] }).series[0].points.map(p => p.x);
   assert.deepEqual(times('wall'), [100, 101, 110]);
   assert.deepEqual(times('time'), [0, 1, 10]);
@@ -97,6 +98,13 @@ test('line expressions join by step, omit missing values and preserve timestamps
   assert.throws(() => validateSpec({ regex: '[' }));
 });
 
+test('only logged values with timestamps carry elapsed time', () => {
+  const run = { ...first, metrics: { loss: [[0, 2, 100], [1, 1, null]] } };
+  const [loss, lr] = buildModel([run], { ys: ['loss', 'config:lr'] }).series;
+  assert.deepEqual(loss.points.map(p => p.elapsed), [0, undefined]);
+  assert.deepEqual(lr.points, [{ x: 0, y: 0.01 }, { x: 1, y: 0.01 }]);
+});
+
 test('multi-metric regex merges explicit selections, templates, and per-run styles', () => {
   const { series } = buildModel([first], {
     ys: ['loss'], regex: 'loss$', legendTemplate: '${name} · ${metric} · ${config:lr}',
@@ -109,7 +117,7 @@ test('automatic X respects named and prefix W&B axes, manual overrides and incom
   const run = { ...first, axes: { '*': 'tokens', 'val/*': 'time', loss: 'wall' },
     metrics: { ...first.metrics, wall: [[0, 777]] } };
   const chart = (key, runs = [run], x = '@auto') => buildModel(runs, { ys: [key], x });
-  assert.deepEqual(chart('loss').series[0].points, [{ x: 777, y: 10 }]);
+  assert.deepEqual(chart('loss').series[0].points, [{ x: 777, y: 10, elapsed: 0 }]);
   assert.equal(chart('val/loss').xLabel, 'time');
   assert.equal(chart('loss', [run], 'step').xKind, 'step');
   assert.equal(chart('loss', [first, run]).xKind, 'step');

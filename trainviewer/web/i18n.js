@@ -213,6 +213,7 @@ const chinese = {
   "Count": "计数",
   "Run": "实验",
   "Smoothed (raw)": "平滑值（原始值）",
+  "Elapsed": "已用时间",
   "No points here · Double-click to reset": "此处无数据点，双击重置",
   "No positive values for log scale": "对数轴没有可显示的正值",
   "No nonnegative values for sqrt scale": "平方根轴没有可显示的非负值",

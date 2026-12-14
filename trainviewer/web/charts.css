@@ -62,3 +62,29 @@
 .plot .tiprow { gap: 4px; margin-top: 3px }
 .plot .tiprow strong { font-weight: 570; color: var(--ink) }
 .plot .tiprow strong small { color: var(--sub); font-size: 11px }
+.tip-axis {
+  display: inline-block;
+  max-width: max(90px, 45%);
+  margin-right: 5px;
+  vertical-align: bottom;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.plot .tip.with-elapsed {
+  display: grid;
+  grid-template-columns: max-content minmax(64px, 1fr) minmax(0, max-content) max-content;
+  align-items: center;
+  gap: 0 4px;
+  width: max-content;
+  max-width: min(100%, 480px);
+}
+.with-elapsed .tip-title { grid-column: 1 / -2 }
+.with-elapsed .tip-title, .with-elapsed strong { overflow: hidden; text-overflow: ellipsis }
+.with-elapsed .tiprow { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid }
+.with-elapsed > small { grid-column: 1 / -1 }
+.with-elapsed .elapsed { padding-left: 6px; color: var(--sub); text-align: right; font-size: 11px }
+.plot .tip.stacked { grid-template-columns: max-content minmax(0, 1fr) max-content }
+.stacked .tip-title { font-size: 11px }
+.stacked .tiprow { line-height: 16px; row-gap: 0 }
+.stacked .tiprow strong { grid-area: 2 / 2 / 3 / -1; margin: 0; padding: 0 }
+.stacked .line-sample { width: 18px }

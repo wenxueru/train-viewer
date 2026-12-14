@@ -205,9 +205,9 @@ function coordinates(run, key, spec, expressions) {
   const index = new Map();
   const xKey = metricKey(spec.x);
   let rows = run.metrics[key];
-  if (key.startsWith('config:') && !rows) {
+  const constant = !rows && key.startsWith('config:') ? configNumber(run, key) : undefined;
+  if (constant != null) {
     rows = run.metrics[xKey] ?? Object.values(run.metrics)[0] ?? [[0, null, null]];
-    rows = rows.map(([step, , wall]) => [step, configNumber(run, key), wall]);
   }
   if (!Array.isArray(rows) || !rows.length) return [];
   const context = {
@@ -224,13 +224,16 @@ function coordinates(run, key, spec, expressions) {
   const points = [];
   for (const [step, y, timestamp] of summary ? rows.slice(-1) : rows) {
     context.step = step;
-    context.y = y;
+    context.y = constant ?? y;
     context.wall = timestamp ?? NaN;
     context.time = run.start == null ? NaN : context.wall - run.start;
     context.x = Object.hasOwn(axes, spec.x) ? context[spec.x] : context.field(xKey);
     const x = spec.type === 'bar' ? 0 : calcX ? calcX(context) : context.x;
-    const value = calcY ? calcY(context) : y;
-    if (Number.isFinite(x) && Number.isFinite(value)) points.push({ x, y: value });
+    const value = calcY ? calcY(context) : context.y;
+    if (!Number.isFinite(x) || !Number.isFinite(value)) continue;
+    const point = { x, y: value };
+    if (!summary && constant == null && Number.isFinite(context.time) && context.time >= 0) point.elapsed = context.time;
+    points.push(point);
   }
   return points;
 }

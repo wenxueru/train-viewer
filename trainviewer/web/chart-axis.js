@@ -29,6 +29,15 @@ function timeLabel(value) {
   return (value < 0 ? '−' : '') + parts.filter(Boolean).join(' ');
 }
 
+export function elapsedLabel(seconds) {
+  if (!Number.isFinite(seconds)) return '—';
+  if (seconds < 1) return timeLabel(Math.round(seconds * 1000) / 1000);
+  if (seconds < 3600) return timeLabel(Math.floor(seconds));
+  const days = Math.floor(seconds / 86400);
+  const remainder = Math.floor(seconds % 86400 / 60) * 60;
+  return [days && days + 'd', remainder && timeLabel(remainder)].filter(Boolean).join(' ');
+}
+
 function wallLabel(span) {
   const options = span >= 86400 ? { month: 'short', day: 'numeric' } : {};
   if (span < 7 * 86400) Object.assign(options, { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });

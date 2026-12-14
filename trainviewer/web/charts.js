@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { lineSample, patterns } from './line-style.js';
-import { axes, scaleName, number } from './chart-axis.js';
+import { axes, elapsedLabel, scaleName, number } from './chart-axis.js';
 
 export { number };
 
@@ -69,7 +69,7 @@ function drawAxes(ctx, scales, model, width, height, colors) {
     ctx.restore();
   }
   return {
-    left, top, right, bottom, px, py,
+    left, top, right, bottom, width, height, px, py,
     xValue: position => x.value((position - left) / (right - left)),
     yValue: position => y.value((bottom - position) / (bottom - top)),
     validX: x.valid, validY: y.valid,
@@ -235,7 +235,7 @@ function render(canvas, model, options, focus, lookup) {
         if (y >= box.top && y <= box.bottom) visible.push(point);
         else if (options.raw && box.validY(point.raw)) {
           const raw = box.py(point.raw);
-          if (raw >= box.top && raw <= box.bottom) visible.push({ x: point.x, y: point.raw });
+          if (raw >= box.top && raw <= box.bottom) visible.push({ x: point.x, y: point.raw, elapsed: point.elapsed });
         }
       }
       return visible.sort((a, b) => a.x - b.x);
@@ -330,8 +330,16 @@ function showTip(tip, guide, model, options, box, target, pointerY, focus) {
   const label = point => histogram ? box.formatX(point.x0) + ' – ' + box.formatX(point.x1) : box.formatX(point.x);
   const title = common ? label(p) : box.formatX(target);
   const raw = options.raw && hits.some(({ p }) => Number.isFinite(p.raw) && p.raw !== p.y);
-  tip.textContent = [model.xLabel, title, raw && t('Smoothed (raw)')].filter(Boolean).join(' · ');
-  const capacity = Math.floor((box.bottom * 0.9 - 30) / 22);
+  const elapsed = model.xKind !== 'time' && hits.some(({ p }) => Number.isFinite(p.elapsed));
+  const stacked = elapsed && (box.width < (raw ? 390 : 320) || hits.some(({ p }) => Number.isFinite(p.low)));
+  tip.classList.toggle('with-elapsed', elapsed);
+  tip.classList.toggle('stacked', stacked);
+  tip.replaceChildren();
+  const heading = part(tip, 'tip-title');
+  if (model.xLabel) part(heading, 'tip-axis', 'span', model.xLabel);
+  heading.append([title, raw && t('Smoothed (raw)')].filter(Boolean).join(' · '));
+  if (elapsed) part(tip, 'elapsed', 'span', t('Elapsed'));
+  const capacity = Math.floor((box.height * 0.9 - 36) / (stacked ? 36 : 22));
   const limit = Math.max(1, capacity - (hits.length > capacity ? 1 : 0));
   for (const { p, line } of hits.slice(0, limit)) {
     if (model.type === 'line' || model.type === 'scatter') {
@@ -351,6 +359,7 @@ function showTip(tip, guide, model, options, box, target, pointerY, focus) {
     if (Number.isFinite(p.low) && Number.isFinite(p.high)) {
       part(value, '', 'small', ' [' + box.formatY(p.low) + ' – ' + box.formatY(p.high) + ']');
     }
+    if (elapsed) part(row, 'elapsed', 'span', elapsedLabel(p.elapsed));
   }
   if (hits.length > limit) part(tip, '', 'small', t('+{0} more', hits.length - limit));
   tip.hidden = false;
