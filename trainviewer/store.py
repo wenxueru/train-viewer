@@ -404,9 +404,10 @@ class Store:
         self.runs = {}
 
     def refresh(self):
+        """Return the IDs of new, updated and removed runs."""
         groups = discover(self.roots)
         updated = {}
-        changed = False
+        changed = set()
         for (path, wandb), files in groups.items():
             label = str(path.relative_to(self.base))
             run = self.runs.get(label)
@@ -414,11 +415,11 @@ class Store:
                 run = Run(path, wandb, label)
             try:
                 if run.update(files):
-                    changed = True
+                    changed.add(label)
             except (OSError, ValueError, struct.error) as error:
                 run.error = str(error)
-                changed = True
+                changed.add(label)
             updated[label] = run
-        changed |= self.runs.keys() != updated.keys()
+        changed |= self.runs.keys() ^ updated.keys()
         self.runs = updated
         return changed

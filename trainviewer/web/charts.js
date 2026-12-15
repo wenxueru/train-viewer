@@ -195,19 +195,21 @@ function drawSeries(ctx, model, box, options, focus) {
   ctx.restore();
 }
 
-function render(canvas, model, options, focus, lookup) {
+function render(canvas, model, options, focus, previous) {
   const width = canvas.clientWidth, height = canvas.clientHeight;
   if (!width || !height) return;
   const ratio = window.devicePixelRatio || 1;
-  canvas.width = Math.round(width * ratio);
-  canvas.height = Math.round(height * ratio);
+  const pixelWidth = Math.round(width * ratio), pixelHeight = Math.round(height * ratio);
+  if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+  if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
   const ctx = canvas.getContext('2d');
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, width, height);
   const css = getComputedStyle(canvas);
   const colors = { sub: css.getPropertyValue('--sub'), label: css.getPropertyValue('--label'),
     line: css.getPropertyValue('--chart-grid') };
   ctx.font = '11.5px system-ui, sans-serif';
-  const scales = axes(model, options);
+  const scales = previous?.scales ?? axes(model, options);
   if (!scales) {
     ctx.textAlign = 'center';
     ctx.fillStyle = colors.sub;
@@ -220,11 +222,12 @@ function render(canvas, model, options, focus, lookup) {
     return;
   }
   const box = drawAxes(ctx, scales, model, width, height, colors);
+  box.scales = scales;
   drawSeries(ctx, model, box, options, focus);
   if (model.type === 'line') {
     // The horizontal axis may be an arbitrary metric. Sort only the lookup
     // index and leave the trace in its original recording order.
-    box.lookup = lookup || model.series.map(line => {
+    box.lookup = previous?.lookup ?? model.series.map(line => {
       const visible = [];
       for (const point of line.points) {
         const x = box.px(point.x);
@@ -326,14 +329,10 @@ function showTip(tip, guide, model, options, box, target, pointerY, focus, detai
       dot.style.top = (box.py(p.y) - box.top) + 'px';
     }
   }
-  if (details) showReadout(tip, hits, model, options, box, target, focus);
+  if (details) showReadout(tip, hits, model, options, box, target, pointerY, focus);
 }
 
-function showReadout(tip, hits, model, options, box, target, focus) {
-  const area = tip.parentElement.getBoundingClientRect();
-  const toolbar = tip.closest('main')?.querySelector('.toolbar');
-  const header = toolbar?.getBoundingClientRect().bottom ?? 0;
-  if (area.bottom <= header || area.top >= innerHeight) return;
+function showReadout(tip, hits, model, options, box, target, pointerY, focus) {
   if (options.tooltipOrder === 'desc') hits.sort((a,b) => b.p.y - a.p.y);
   if (options.tooltipOrder === 'asc') hits.sort((a,b) => a.p.y - b.p.y);
   if (focus) hits.sort((a,b) => Number(focus.has(b.line)) - Number(focus.has(a.line)));
@@ -353,7 +352,12 @@ function showReadout(tip, hits, model, options, box, target, focus) {
   if (model.xLabel) part(heading, 'tip-axis', 'span', model.xLabel);
   heading.append([title, raw && t('Smoothed (raw)')].filter(Boolean).join(' · '));
   if (elapsed) part(tip, 'elapsed', 'span', t('Elapsed'));
-  const limit = placeReadout(tip, area, header, stacked, hits.length);
+  // Keep the grid readout between rows. Expanded charts have more room.
+  const toolbar = tip.closest('main')?.querySelector('.toolbar');
+  const budget = Math.min(innerHeight * 0.4, toolbar ? 112 : 280) - 26;
+  const rowHeight = stacked ? 33 : 17;
+  const more = hits.length * rowHeight > budget ? 16 : 0;
+  const limit = Math.max(1, Math.floor((budget - more) / rowHeight));
   for (const { p, line } of hits.slice(0, limit)) {
     const row = part(tip, 'tiprow');
     if (focus && !focus.has(line)) row.style.opacity = '0.45';
@@ -370,29 +374,36 @@ function showReadout(tip, hits, model, options, box, target, focus) {
   }
   if (hits.length > limit) part(tip, '', 'small', t('+{0} more', hits.length - limit));
   tip.hidden = false;
-  const width = tip.offsetWidth;
-  const left = area.left + (area.width - width) / 2;
-  tip.style.left = Math.max(8, Math.min(left, innerWidth - width - 8)) + 'px';
+  positionReadout(tip, toolbar, box, box.px(target), pointerY ?? box.py(p.y));
 }
 
-// Use space next to the card first. Between dense rows, dock over the toolbar.
-function placeReadout(tip, area, header, stacked, count) {
-  const center = area.left + area.width / 2;
-  const overPlot = y => document.elementFromPoint(center, y)?.closest('.plot');
-  const below = area.bottom + 16;
-  const room = Math.max(area.top - 16, innerHeight - below - 8);
-  const budget = Math.min(innerHeight * 0.4, 280, Math.max(96, room));
-  const rowHeight = stacked ? 36 : 22;
-  const height = Math.min(budget, 36 + count * rowHeight);
-  const above = Math.max(8, tip.closest('.card').getBoundingClientRect().top - height - 8);
-  const fitsBelow = below + height <= innerHeight - 8 &&
-    !overPlot(below + height / 2) && !overPlot(below + height);
-  const dock = !fitsBelow && header > 0 &&
-    (above + height > area.top || overPlot(above) || overPlot(above + height / 2));
-  tip.style.top = (fitsBelow ? below : dock ? 4 : above) + 'px';
-  tip.classList.toggle('docked', dock);
-  const capacity = dock ? Math.floor((header - 34) / (stacked ? 33 : 17)) : Math.floor((budget - 36) / rowHeight);
-  return Math.max(1, capacity - (count > capacity ? 1 : 0));
+function positionReadout(tip, toolbar, box, pointerX, pointerY) {
+  const area = tip.parentElement.getBoundingClientRect();
+  const header = toolbar?.getBoundingClientRect().bottom ?? 0;
+  const top = area.top + box.top, bottom = area.top + box.bottom;
+  if (bottom <= header || top >= innerHeight) {
+    tip.hidden = true;
+    return;
+  }
+  const { width, height } = tip.getBoundingClientRect();
+  const x = area.left + pointerX, y = area.top + pointerY;
+  const above = top - height - 6, below = bottom + 6;
+  // Don't send the readout to the far edge of a tall or expanded panel.
+  const fitsAbove = above >= header + 4 && y - top <= 220;
+  const fitsBelow = below + height <= innerHeight - 4 && bottom - y <= 220;
+  let left = x - width / 2;
+  // Keep the side stable as the pointer crosses the middle of a chart.
+  let offset = fitsAbove && (!fitsBelow || top - header >= innerHeight - bottom) ? above : below;
+  if (!fitsAbove && !fitsBelow) {
+    if (x + width + 16 <= innerWidth || x - width >= 16) {
+      left = x + width + 16 <= innerWidth ? x + 10 : x - width - 10;
+      offset = y - height / 2;
+    } else {
+      offset = y - header > innerHeight - y ? y - height - 12 : y + 12;
+    }
+  }
+  tip.style.left = Math.max(8, Math.min(left, innerWidth - width - 8)) + 'px';
+  tip.style.top = Math.max(header + 4, Math.min(offset, innerHeight - height - 4)) + 'px';
 }
 
 function selection(start, end, singleAxis, box) {
@@ -420,12 +431,13 @@ export function plot(canvas, model, options, onZoom, sync) {
   const lockable = model.type === 'line';
   if (lockable) canvas.setAttribute('aria-description', t('Click to lock the cursor. Click again or press Esc to release.'));
   let box, start, focus;
-  function paint(keepLookup = false) {
+  function paint(highlightOnly = false) {
     const ids = sync.highlighted;
     const matches = ids && model.series.filter(line => line.runIds.some(id => ids.has(id)));
+    if (highlightOnly && !matches?.length && !focus) return;
     focus = matches?.length ? new Set(matches) : null;
     keys.forEach((key, i) => key.classList.toggle('faded', !!focus && !focus.has(model.series[i])));
-    box = render(canvas, model, options, focus, keepLookup && box?.lookup);
+    box = render(canvas, model, options, focus, highlightOnly ? box : null);
     receive(null);
   }
   sync.emphasize = () => paint(true);
@@ -437,7 +449,21 @@ export function plot(canvas, model, options, onZoom, sync) {
       y: Math.max(box.top, Math.min(event.offsetY, box.bottom)),
     };
   }
+  let hoverFrame, hoverPoint;
+  function hover() {
+    hoverFrame = null;
+    if (!canvas.isConnected || !box || start || sync.lockedValue != null) return;
+    const value = box.xValue(hoverPoint.x);
+    showTip(tip, guide, model, options, box, value, hoverPoint.y, focus, true);
+    sync.publish(value);
+  }
+  function cancelHover() {
+    if (hoverFrame == null) return;
+    cancelAnimationFrame(hoverFrame);
+    hoverFrame = null;
+  }
   function clear() {
+    cancelHover();
     start = null;
     rect.hidden = true;
     if (pendingModel) {
@@ -456,6 +482,7 @@ export function plot(canvas, model, options, onZoom, sync) {
   }
   sync.subscribe(receive);
   sync.onScroll = () => {
+    cancelHover();
     if (!guide.hidden && (sync.ownsLock || sync.lockedValue == null)) receive(null);
   };
   canvas.onpointerdown = event => {
@@ -479,9 +506,8 @@ export function plot(canvas, model, options, onZoom, sync) {
     }
     if (sync.lockedValue != null) return;
     if (end.x !== event.offsetX || end.y !== event.offsetY) return clear();
-    const value = box.xValue(end.x);
-    showTip(tip, guide, model, options, box, value, end.y, focus, true);
-    sync.publish(value);
+    hoverPoint = end;
+    hoverFrame ??= requestAnimationFrame(hover);
   };
   canvas.onpointerup = event => {
     if (!start) return;

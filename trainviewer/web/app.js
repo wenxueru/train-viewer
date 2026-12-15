@@ -302,7 +302,7 @@ async function refresh(manual = false, ready) {
   $('#refresh').classList.add('refreshing');
   try {
     const [response] = await Promise.all([
-      fetch('api/runs', {headers: etag ? {'If-None-Match': etag} : {}}), ready,
+      etag ? fetch('api/runs?delta=1', {headers: {'If-None-Match': etag}}) : fetch('api/runs'), ready,
     ]);
     if (response.status === 304 && workspace.view.tab === 'logs') activeContent?.refresh();
     if (response.status !== 304) {
@@ -312,7 +312,13 @@ async function refresh(manual = false, ready) {
       $('#source').textContent = $('#source').title = data.title;
       document.title = data.title + ' · Train Viewer';
       receivedRuns = true;
-      runs = data.runs;
+      if (data.order) {
+        const current = new Map(runs.map(run => [run.id, run]));
+        for (const run of data.runs) current.set(run.id, run);
+        runs = data.order.map(id => current.get(id));
+      } else {
+        runs = data.runs;
+      }
       automatic = autoPanels(runs);
       theme();
       render('live');

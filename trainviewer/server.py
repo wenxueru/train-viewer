@@ -85,15 +85,31 @@ class Dashboard(ThreadingMixIn, WSGIServer):
         super().__init__(("127.0.0.1", port), Handler)
         self.set_app(self.handle_request_wsgi)
 
-    def snapshot(self):
+    def snapshot(self, request):
         with self.lock:
             if time.monotonic() - self.checked >= 0.5 or not self.version:
-                if self.store.refresh() or not self.version:
-                    data = {"title": self.title, "runs": [r.describe() for r in self.store.runs.values()]}
-                    self.body = gzip.compress(json.dumps(data, separators=(",", ":"), allow_nan=False).encode(), 1)
+                changed = self.store.refresh()
+                if changed or not self.version:
+                    self.changed = changed
+                    self.bodies = {}
                     self.version += 1
                 self.checked = time.monotonic()
-            return f'{self.session}-{self.version}', self.body
+            tag = f'{self.session}-{self.version}'
+            if request.if_none_match.contains_weak(tag):
+                return tag, None
+            # Only the immediately preceding revision can apply this update.
+            runs = self.store.runs
+            delta = (request.args.get("delta") == "1" and self.version > 1
+                     and request.if_none_match.contains_weak(f'{self.session}-{self.version - 1}')
+                     and not self.changed.issuperset(runs))
+            if delta not in self.bodies:
+                items = [run.describe() for key, run in runs.items() if not delta or key in self.changed]
+                data = {"title": self.title, "runs": items}
+                if delta:
+                    data["order"] = list(runs)
+                body = json.dumps(data, separators=(",", ":"), allow_nan=False).encode()
+                self.bodies[delta] = gzip.compress(body, 1)
+            return tag, self.bodies[delta]
 
     def handle_request_wsgi(self, environ, start_response):
         request = Request(environ)
@@ -127,8 +143,8 @@ class Dashboard(ThreadingMixIn, WSGIServer):
         if path == "/api/workspace":
             return self.workspace_response()
         if path == "/api/runs":
-            tag, data = self.snapshot()
-            if request.if_none_match.contains_weak(tag):
+            tag, data = self.snapshot(request)
+            if data is None:
                 response = Response(status=304)
             else:
                 response = json_response(request, data, compressed=True)

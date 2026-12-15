@@ -19,6 +19,16 @@ const resize = new ResizeObserver(entries => {
   }
 });
 
+function unmount(card) {
+  const chart = observers.get(card);
+  if (!chart) return;
+  resize.unobserve(card);
+  chart.controller?.abort();
+  observers.delete(card);
+  card.ondrop = card.ondragover = card.ondragleave = null;
+  card.replaceChildren();
+}
+
 // Reserve the grid positions, but only build controls and canvases near the viewport.
 const visibility = new IntersectionObserver(entries => {
   for (const {target: card, isIntersecting} of entries) {
@@ -27,25 +37,24 @@ const visibility = new IntersectionObserver(entries => {
     if (isIntersecting && !chart) {
       mounts.get(card)();
     } else if (!isIntersecting && chart && dragging !== card && !card.matches('.moving, :focus-within')) {
-      resize.unobserve(card);
-      chart.controller?.abort();
-      observers.delete(card);
-      card.ondrop = card.ondragover = card.ondragleave = null;
-      card.replaceChildren();
+      unmount(card);
     }
   }
 }, { root: $('main'), rootMargin: '350px 0px' });
 
-let expandedId, dragging, highlighted, locked;
-content.parentElement.addEventListener('scroll', () => {
+let expandedId, dragging, highlighted, locked, highlightFrame;
+function updateCursors() {
   for (const { sync } of observers.values()) sync.onScroll?.();
-});
+}
+content.parentElement.addEventListener('scroll', updateCursors);
 
 export function highlightRuns(ids) {
   highlighted = ids?.length ? new Set(ids) : null;
-  for (const chart of observers.values()) {
-    chart.sync.emphasize?.();
-  }
+  // Leaving one run and entering the next only needs one paint.
+  highlightFrame ??= requestAnimationFrame(() => {
+    highlightFrame = null;
+    for (const chart of observers.values()) chart.sync.emphasize?.();
+  });
 }
 export function unlockCursor() {
   if (!locked) return;
@@ -426,7 +435,7 @@ export function dashboard(view, runs, selected, automatic, query, change, folds)
     return t(name);
   }
 
-  function sectionHeader({ name, parent, count, empty }, siblings) {
+  function sectionHeader({ name, parent, count, empty }, siblings, toggle) {
     const node = element('div','section-header');
     const group = element('button','group');
     group.innerHTML = icon('down');
@@ -436,11 +445,14 @@ export function dashboard(view, runs, selected, automatic, query, change, folds)
     group.id = 'branch-' + name;
     group.setAttribute('aria-expanded', !collapsed.has(name));
     group.onclick = () => {
+      // Removing a captured resize grip would strand its drag state.
+      if (dragging) return;
       if (collapsed.has(name)) collapsed.delete(name);
       else collapsed.add(name);
       folds.collapsed = [...collapsed];
-      change(query ? 'paint' : 'content');
-      document.getElementById(group.id)?.focus({preventScroll: true});
+      group.setAttribute('aria-expanded', !collapsed.has(name));
+      toggle();
+      if (!query) change('save');
     };
     node.append(group,element('div','spacer'));
     node.append(button('dots',t('{0} section options', sectionLabel(name)),event => {
@@ -511,31 +523,46 @@ export function dashboard(view, runs, selected, automatic, query, change, folds)
   // Let ResizeObserver measure after rendering. Measuring an empty grid resets scrollTop.
   resize.observe(content.parentElement);
 
+  function renderBody(node, {name, children, panels, empty}, depth) {
+    if (children.length) {
+      const nested = element('div','section-children');
+      renderBranches(nested, children, depth + 1);
+      node.append(nested);
+    }
+    if (!panels.length && !empty) return;
+    const grid = element('div','grid');
+    for (const panel of panels) grid.append(cardFor(panel));
+    if (empty) {
+      const add = element('button','new-slot',t('Add panel in {0}', sectionLabel(name)));
+      add.onclick = () => edit(null,name);
+      grid.append(add);
+    }
+    node.append(grid);
+  }
+
   function renderBranches(container, siblings, depth = 0) {
     for (const branch of siblings) {
-      const { name, children, panels, empty } = branch;
+      const { name } = branch;
       const node = element('div','metric-branch');
       node.setAttribute('role','group');
       node.setAttribute('aria-label',sectionLabel(name));
-      const header = sectionHeader(branch, siblings);
+      const header = sectionHeader(branch, siblings, () => {
+        if (collapsed.has(name)) {
+          if (locked && node.contains(document.getElementById('panel-' + locked.id))) unlockCursor();
+          for (const card of node.querySelectorAll('.metric-card')) {
+            visibility.unobserve(card);
+            unmount(card);
+          }
+          while (header.nextSibling) header.nextSibling.remove();
+        } else {
+          renderBody(node, branch, depth);
+        }
+        updateCursors();
+      });
       header.style.setProperty('--depth', depth);
       node.append(header);
       container.append(node);
-      if (collapsed.has(name)) continue;
-      if (children.length) {
-        const nested = element('div','section-children');
-        renderBranches(nested, children, depth + 1);
-        node.append(nested);
-      }
-      if (!panels.length && !empty) continue;
-      const grid = element('div','grid');
-      for (const panel of panels) grid.append(cardFor(panel));
-      if (empty) {
-        const add = element('button','new-slot',t('Add panel in {0}', sectionLabel(name)));
-        add.onclick = () => edit(null,name);
-        grid.append(add);
-      }
-      node.append(grid);
+      if (!collapsed.has(name)) renderBody(node, branch, depth);
     }
   }
   renderBranches(content, visible);

@@ -126,6 +126,38 @@ class TestDashboard(unittest.TestCase):
         status, _, data = self.request("/api/runs", headers={"If-None-Match": headers["ETag"]})
         self.assertEqual((status, data), (304, b""))
 
+    def test_live_updates_send_changed_runs_and_recover_after_missed_updates(self):
+        from tensorboard.compat.proto.event_pb2 import Event
+        from tensorboard.compat.proto.summary_pb2 import Summary
+        from tensorboard.summary.writer.record_writer import RecordWriter
+
+        def poll(tag):
+            self.server.checked = 0
+            _, headers, body = self.request("/api/runs?delta=1", headers={"If-None-Match": tag})
+            return headers["ETag"], json.loads(body)
+
+        first, second = [path / "events.out.tfevents.test" for path in self.roots]
+        second.touch()
+        initial = self.request("/api/runs")[1]["ETag"]
+        first.touch()
+        added, data = poll(initial)
+        self.assertEqual(data["order"], ["first", "second"])
+        self.assertEqual([run["id"] for run in data["runs"]], ["first"])
+        with first.open("ab") as stream:
+            summary = Summary(value=[Summary.Value(tag="loss", simple_value=0.5)])
+            RecordWriter(stream).write(Event(step=1, wall_time=123, summary=summary).SerializeToString())
+        current, data = poll(added)
+        changed, = data["runs"]
+        self.assertEqual(changed["metrics"]["loss"], [[1, 0.5, 123]])
+        self.assertEqual(len(json.loads(self.request("/api/runs")[2])["runs"]), 2)
+        first.unlink()
+        _, data = poll(current)
+        self.assertEqual(data["order"], ["second"])
+        self.assertEqual(data["runs"], [])
+        _, full = poll(initial)
+        self.assertNotIn("order", full)
+        self.assertEqual([run["id"] for run in full["runs"]], ["second"])
+
     def test_invalid_edits_and_paths(self):
         origin = "http://127.0.0.1:" + str(self.server.server_port)
         headers = {"Content-Type": "application/json", "Origin": origin}
