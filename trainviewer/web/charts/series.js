@@ -1,15 +1,25 @@
-import { t } from './i18n.js';
+import { groupName, rawField } from '../runs/model.js';
+import { t } from '../i18n.js';
 import { lineStyle } from './line-style.js';
 
 const binary = {
-  '+': (a, b) => a + b, '-': (a, b) => a - b,
-  '*': (a, b) => a * b, '/': (a, b) => a / b,
-  '%': (a, b) => a % b, '^': Math.pow,
+  '+': (a, b) => a + b,
+  '-': (a, b) => a - b,
+  '*': (a, b) => a * b,
+  '/': (a, b) => a / b,
+  '%': (a, b) => a % b,
+  '^': Math.pow,
 };
 const priority = { '+': 1, '-': 1, '*': 2, '/': 2, '%': 2, '^': 4 };
 const functions = {
-  abs: Math.abs, sqrt: Math.sqrt, log: Math.log, log10: Math.log10, exp: Math.exp,
-  min: Math.min, max: Math.max, pow: Math.pow,
+  abs: Math.abs,
+  sqrt: Math.sqrt,
+  log: Math.log,
+  log10: Math.log10,
+  exp: Math.exp,
+  min: Math.min,
+  max: Math.max,
+  pow: Math.pow,
 };
 
 // Expressions support arithmetic and explicit data lookups only. Parse once per chart.
@@ -87,51 +97,12 @@ export function validateSpec(spec) {
   return { pattern, calcX: expression(spec.xExpr), calcY: expression(spec.yExpr) };
 }
 
-function fieldValue(run, key) {
-  if (key.startsWith('config:')) return run.config?.[key.slice(7)];
-  if (key === 'tags') return run.tags?.join(', ');
-  return run[key];
-}
-
-// Use stable group keys for saved folds, and translate only generated labels.
-export function groupName(run, groupBy, translate = false) {
-  if (!groupBy) return run.displayName ?? run.name;
-  if (groupBy === 'all') return translate ? t('All runs') : 'All runs';
-  const value = fieldValue(run, groupBy);
-  if (value == null || value === '') return translate ? t('Ungrouped') : 'Ungrouped';
-  return translate && groupBy === 'state' ? t(value) : String(value);
-}
-
-// Resolve defaults from the full membership so hiding or sorting runs cannot
-// change a group's appearance. Stored overrides belong to one grouping field.
-export function groupStyles(runs, field, colors, lines) {
-  const styles = new Map();
-  if (!field) return styles;
-  const overrides = new Map(Object.entries(colors?.[field] || {}));
-  const lineOverrides = new Map(Object.entries(lines?.[field] || {}));
-  for (const run of runs) {
-    const name = groupName(run, field);
-    if (!styles.has(name)) styles.set(name, {
-      count: 0, custom: overrides.has(name) || lineOverrides.has(name),
-      lineStyle: lineOverrides.get(name),
-    });
-    const style = styles.get(name);
-    style.count++;
-    if (style.count === 1 || run.id < style.id) {
-      style.id = run.id;
-      style.lineCycle = run.lineCycle;
-      style.color = overrides.get(name) ?? run.color;
-    }
-  }
-  return styles;
-}
-
 function caption(spec, run, name, key, multiple) {
   if (!spec.legendTemplate) return multiple ? name + ' · ' + key : name;
   return spec.legendTemplate.replace(/\$\{([^{}]+)\}/g, (_, token) => {
     if (token === 'metric') return key;
     if (token === 'name') return name;
-    return fieldValue(run, token) ?? '';
+    return rawField(run, token) ?? '';
   });
 }
 
@@ -171,7 +142,8 @@ export function resolveAxis(runs, spec) {
     const rules = Object.entries(run.axes || {}).sort(([a], [b]) => b.length - a.length);
     for (const key of keys) {
       if (!Object.hasOwn(run.metrics, key)) continue;
-      const rule = rules.find(([name]) => name === key) ||
+      const rule =
+        rules.find(([name]) => name === key) ||
         rules.find(([name]) => name.endsWith('*') && key.startsWith(name.slice(0, -1)));
       if (!rule || rule[1] === key) continue;
       if (axis && axis !== rule[1]) return { ...spec, x: 'step' };
@@ -183,7 +155,7 @@ export function resolveAxis(runs, spec) {
 }
 
 function configNumber(run, key) {
-  const raw = fieldValue(run, key);
+  const raw = rawField(run, key);
   return raw == null || raw === '' ? NaN : Number(raw);
 }
 
@@ -232,7 +204,8 @@ function coordinates(run, key, spec, expressions) {
     const value = calcY ? calcY(context) : context.y;
     if (!Number.isFinite(x) || !Number.isFinite(value)) continue;
     const point = { x, y: value };
-    if (!summary && constant == null && Number.isFinite(context.time) && context.time >= 0) point.elapsed = context.time;
+    if (!summary && constant == null && Number.isFinite(context.time) && context.time >= 0)
+      point.elapsed = context.time;
     points.push(point);
   }
   return points;
@@ -245,9 +218,11 @@ function smooth(points, method, factor) {
     const width = Math.max(1, Math.round(1 / (1 - factor)));
     const radius = method === 'gaussian' ? width * 3 : width;
     const weights = Array.from({ length: radius + 1 }, (_, d) =>
-      method === 'gaussian' ? Math.exp(-0.5 * (d / width) ** 2) : 1);
+      method === 'gaussian' ? Math.exp(-0.5 * (d / width) ** 2) : 1,
+    );
     for (let i = 0; i < points.length; i++) {
-      let sum = 0, weight = 0;
+      let sum = 0,
+        weight = 0;
       for (let j = Math.max(0, i - radius); j <= Math.min(points.length - 1, i + radius); j++) {
         const w = weights[Math.abs(i - j)];
         sum += w * points[j].raw;
@@ -260,7 +235,9 @@ function smooth(points, method, factor) {
 
   // Decay a normalized EMA by distance along X, not by the number of log calls.
   const spacing = Math.abs(points.at(-1).x - points[0].x) / (points.length - 1);
-  let sum = 0, weight = 0, previous = points[0].x;
+  let sum = 0,
+    weight = 0,
+    previous = points[0].x;
   for (const point of points) {
     const distance = method === 'twema' && spacing ? Math.abs(point.x - previous) / spacing : 1;
     const decay = factor ** distance;
@@ -287,7 +264,11 @@ function aggregate(points, spec, x) {
   const mean = center(values, 'mean');
   const y = center(values, spec.aggregate, mean);
   const point = { x, y };
-  if (points.some(p => p.raw != null)) point.raw = center(points.map(p => p.raw ?? p.y), spec.aggregate);
+  if (points.some(p => p.raw != null))
+    point.raw = center(
+      points.map(p => p.raw ?? p.y),
+      spec.aggregate,
+    );
   if (spec.range === 'minmax') {
     point.low = Math.min(...values);
     point.high = Math.max(...values);
@@ -336,7 +317,7 @@ function groupedLine(lines, spec) {
   const result = [];
   const count = Math.min(axis.length, limit);
   for (let i = 0; i < count; i++) {
-    const x = axis[count === 1 ? 0 : Math.round(i * (axis.length - 1) / (count - 1))];
+    const x = axis[count === 1 ? 0 : Math.round((i * (axis.length - 1)) / (count - 1))];
     const aligned = sample.map(at => at(x)).filter(Boolean);
     result.push(aggregate(aligned, spec, x));
   }
@@ -354,7 +335,8 @@ function histogram(runs, spec) {
     if (!entry) continue;
     const points = [];
     for (const [i, y] of entry.counts.entries()) {
-      const x0 = entry.edges[i], x1 = entry.edges[i + 1];
+      const x0 = entry.edges[i],
+        x1 = entry.edges[i + 1];
       const x = (x0 + x1) / 2;
       if (Number.isFinite(x) && Number.isFinite(y)) points.push({ x0, x1, x, y });
     }
@@ -388,7 +370,8 @@ export function buildModel(runs, options, styles) {
     // A single run grouped by its own name has no separate group control.
     const style = group && !(spec.groupBy === 'name' && group.count === 1 && !group.custom) ? group : run;
     for (const [index, key] of keys.entries()) {
-      const lines = [], runIds = [];
+      const lines = [],
+        runIds = [];
       for (const member of members) {
         const points = coordinates(member, key, spec, expressions);
         if (!points.length) continue;
@@ -404,12 +387,22 @@ export function buildModel(runs, options, styles) {
         groupSampled ||= line.sampled;
       } else {
         const latest = lines.map(line => line[0]);
-        const x = bar ? slot : center(latest.map(p => p.x), spec.aggregate);
+        const x = bar
+          ? slot
+          : center(
+              latest.map(p => p.x),
+              spec.aggregate,
+            );
         const point = aggregate(latest, spec, x);
         point.label = name;
         points = [point];
       }
-      const entry = { name: caption(spec, run, name, key, keys.length > 1), color: style.color, runIds, points };
+      const entry = {
+        name: caption(spec, run, name, key, keys.length > 1),
+        color: style.color,
+        runIds,
+        points,
+      };
       if (spec.type === 'line') entry.lineStyle = lineStyle(style, index);
       if (bar && index) entry.secondary = true;
       series.push(entry);
@@ -418,7 +411,9 @@ export function buildModel(runs, options, styles) {
   const xKind = !spec.xExpr && Object.hasOwn(axes, spec.x) ? spec.x : 'metric';
   const xLabel = spec.xExpr || (axes[xKind] ? t(axes[xKind]) : metricKey(spec.x));
   return {
-    type: spec.type, series, groupSampled,
+    type: spec.type,
+    series,
+    groupSampled,
     xKind: bar ? 'category' : xKind,
     xLabel: bar ? (spec.groupBy ? t('Group') : t('Run')) : xLabel,
     yLabel: spec.yExpr || keys.join(', '),

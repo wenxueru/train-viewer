@@ -25,7 +25,7 @@
   "extensionKind": [
     "workspace"
   ],
-  "main": "./extension.cjs",
+  "main": "./src/extension.cjs",
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false
@@ -39,11 +39,10 @@
     "package.nls*.json",
     "l10n/*.json",
     "icon.png",
-    "extension.cjs",
-    "launch.py",
+    "src/extension.cjs",
     "trainviewer/*.py",
     "trainviewer/logs.pb",
-    "trainviewer/web/*",
+    "trainviewer/web/**/*.*",
     "THIRD_PARTY_NOTICES.txt",
     "google/protobuf/**/*.py",
     "werkzeug/**/*.py",

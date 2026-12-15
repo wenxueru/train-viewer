@@ -97,7 +97,7 @@ class TestDashboard(unittest.TestCase):
             processes.callback(process.terminate)
             return process, process.stdout.readline().strip()
 
-        editor = ("-I", "vscode/launch.py", "--")
+        editor = ("-I", "trainviewer/launch.py", "--")
         first, first_port = launch(*editor)
         second, second_port = launch(*editor)
         self.assertNotEqual(first_port, second_port)
@@ -168,18 +168,18 @@ class TestDashboard(unittest.TestCase):
         self.assertEqual(self.request(data=b"{}", headers={**headers, "Origin": "https://other.example"})[0], 403)
         self.assertEqual(self.request(data=b"{}", headers=headers)[0], 200)
         self.assertEqual(self.request("/../server.py")[0], 404)
-        self.assertEqual(self.request("/../web/charts.js")[0], 404)
+        self.assertEqual(self.request("/../web/charts/plot.js")[0], 404)
         self.assertEqual(self.request("/api/runs")[1]["Cache-Control"], "no-store")
 
     def test_static_modules_revalidate_the_requested_encoding(self):
         gzip_headers = {"Accept-Encoding": "gzip"}
-        _, headers, script = self.request("/charts.js", headers=gzip_headers)
-        _, head, _ = self.request("/charts.js", headers=gzip_headers, method="HEAD")
+        _, headers, script = self.request("/charts/plot.js", headers=gzip_headers)
+        _, head, _ = self.request("/charts/plot.js", headers=gzip_headers, method="HEAD")
         self.assertEqual(head["Content-Length"], str(len(script)))
         self.assertEqual(head["Content-Encoding"], "gzip")
         conditional = {"If-None-Match": headers["ETag"]}
-        self.assertEqual(self.request("/charts.js", headers={**conditional, **gzip_headers})[0], 304)
-        self.assertEqual(self.request("/charts.js", headers=conditional)[2], gzip.decompress(script))
+        self.assertEqual(self.request("/charts/plot.js", headers={**conditional, **gzip_headers})[0], 304)
+        self.assertEqual(self.request("/charts/plot.js", headers=conditional)[2], gzip.decompress(script))
 
     def test_zoom_recovers_original_points_and_reads_live_log_pages(self):
         from tensorboard.compat.proto.event_pb2 import Event

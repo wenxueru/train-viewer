@@ -4,9 +4,22 @@ const defaultColumns = 3;
 
 export function newView(name, automatic = true) {
   return {
-    name, automatic, hidden: [], groupBy: '', tab: 'metrics', panelColumns: defaultColumns, metricDepth: 1,
-    settings: {}, custom: [], omitted: [], overrides: {}, sizes: {},
-    sections: [], sectionSettings: {}, order: [], collapsed: [],
+    name,
+    automatic,
+    hidden: [],
+    groupBy: '',
+    tab: 'metrics',
+    panelColumns: defaultColumns,
+    metricDepth: 1,
+    settings: {},
+    custom: [],
+    omitted: [],
+    overrides: {},
+    sizes: {},
+    sections: [],
+    sectionSettings: {},
+    order: [],
+    collapsed: [],
   };
 }
 
@@ -71,7 +84,8 @@ export class Workspace {
         const response = await fetch('api/workspace', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json', 'If-Match': this.revision },
-          body, keepalive: body.length < 16000,
+          body,
+          keepalive: body.length < 16000,
         });
         if (response.status === 412) {
           this.pending = true;
@@ -125,9 +139,12 @@ export function metricLevels(automatic) {
 
 export function autoPanels(runs) {
   const keys = namesOf(runs, 'metrics');
-  keys.sort((a,b) => Number(b.includes('/')) - Number(a.includes('/')));
+  keys.sort((a, b) => Number(b.includes('/')) - Number(a.includes('/')));
   const panels = keys.map(key => ({
-    id: 'metric:' + key, type: 'line', ys: [key], ...metricLayout(key),
+    id: 'metric:' + key,
+    type: 'line',
+    ys: [key],
+    ...metricLayout(key),
   }));
   for (const key of namesOf(runs, 'histograms')) {
     panels.push({ id: 'hist:' + key, title: key, type: 'histogram', ys: [key], section: 'Histograms' });
@@ -143,7 +160,8 @@ export function buildPanels(view, automatic) {
   }
   const merged = panels.map(panel => {
     const edits = view.overrides[panel.id];
-    const regroup = view.metricDepth && view.metricDepth !== 1 && panel.id.startsWith('metric:') && !edits?.section;
+    const regroup =
+      view.metricDepth && view.metricDepth !== 1 && panel.id.startsWith('metric:') && !edits?.section;
     const layout = regroup ? metricLayout(panel.ys[0], view.metricDepth) : null;
     return { ...panel, ...layout, ...edits };
   });

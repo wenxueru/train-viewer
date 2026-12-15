@@ -1,9 +1,18 @@
 import { t } from './i18n.js';
-import { element } from './ui.js';
+import { $, element } from './ui.js';
 import { resetPanelGrid } from './workspace.js';
 
 const minWidth = 278;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+function onResizeStart(grip, start) {
+  grip.onpointerdown = event => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    event.preventDefault();
+    grip.setPointerCapture(event.pointerId);
+    start(event);
+  };
+}
 
 function bounds(content) {
   const gap = parseFloat(getComputedStyle(content).getPropertyValue('--gap'));
@@ -40,13 +49,16 @@ export function panelGrid(content, view, save, setDragging) {
     function reset() {
       const top = card.getBoundingClientRect().top;
       resetPanelGrid(view);
-      for (const item of content.querySelectorAll('.metric-card[style]')) item.style.removeProperty('--saved-height');
+      for (const item of content.querySelectorAll('.metric-card[style]'))
+        item.style.removeProperty('--saved-height');
       apply(view, top);
       save();
     }
 
     grip.ondblclick = reset;
-    grip.onclick = event => { if (event.detail === 0) reset(); };
+    grip.onclick = event => {
+      if (event.detail === 0) reset();
+    };
     grip.onkeydown = event => {
       const { key } = event;
       if (!key.startsWith('Arrow') && key !== 'Home') return;
@@ -67,10 +79,7 @@ export function panelGrid(content, view, save, setDragging) {
       save();
     };
 
-    grip.onpointerdown = start => {
-      if (start.button !== 0 || !start.isPrimary) return;
-      start.preventDefault();
-      grip.setPointerCapture(start.pointerId);
+    onResizeStart(grip, start => {
       setDragging(card);
       const initial = card.getBoundingClientRect();
       const height = card.querySelector('.plot').getBoundingClientRect().height;
@@ -80,7 +89,8 @@ export function panelGrid(content, view, save, setDragging) {
       const hint = element('div', 'size-hint');
       let preview;
       grip.onpointermove = event => {
-        const dx = event.clientX - start.clientX, dy = event.clientY - start.clientY;
+        const dx = event.clientX - start.clientX,
+          dy = event.clientY - start.clientY;
         if (!preview && Math.max(Math.abs(dx), Math.abs(dy)) < 5) return;
         const width = Math.max(minWidth, initial.width + dx);
         const target = clamp(Math.round(span / (width + gap)), 1, capacity);
@@ -112,6 +122,77 @@ export function panelGrid(content, view, save, setDragging) {
           apply(view, initial.top);
         }
       };
-    };
+    });
   };
+}
+
+export function initSidebar(workspace) {
+  const body = document.body;
+  const sidebar = $('aside');
+  const grip = $('#sidebarResize');
+  const compact = matchMedia('(max-width:820px)');
+
+  function bounds() {
+    const max = Math.max(0, Math.min(600, innerWidth - (compact.matches ? 32 : 440)));
+    return { min: Math.min(236, max), max };
+  }
+
+  function size(value) {
+    const { min, max } = bounds();
+    const preferred =
+      value ?? parseInt(getComputedStyle(document.documentElement).getPropertyValue('--side'));
+    const width = Math.round(clamp(preferred, min, max));
+    body.style.setProperty('--side', width + 'px');
+    grip.setAttribute('aria-valuemin', min);
+    grip.setAttribute('aria-valuemax', max);
+    grip.setAttribute('aria-valuenow', width);
+    return width;
+  }
+
+  function save(value) {
+    const width = size(value);
+    workspace.data.sidebarWidth = value == null ? undefined : width;
+    workspace.changed();
+  }
+
+  function collapse(hidden) {
+    body.classList.toggle('hide-side', hidden);
+    $('#toggle').setAttribute('aria-expanded', !hidden);
+  }
+
+  collapse(compact.matches);
+  compact.onchange = () => collapse(compact.matches);
+  $('#toggle').onclick = () => collapse(!body.classList.contains('hide-side'));
+  $('main').addEventListener('click', () => {
+    if (compact.matches) collapse(true);
+  });
+
+  onResizeStart(grip, event => {
+    const start = sidebar.offsetWidth;
+    const x = event.clientX;
+    body.classList.add('resizing-side');
+    let width = start;
+    grip.onpointermove = e => {
+      width = size(start + e.clientX - x);
+    };
+    grip.onlostpointercapture = () => {
+      grip.onpointermove = grip.onlostpointercapture = null;
+      body.classList.remove('resizing-side');
+      if (width !== start) save(width);
+    };
+  });
+  grip.ondblclick = () => save(undefined);
+  grip.onkeydown = event => {
+    const { min, max } = bounds();
+    const step = event.shiftKey ? 40 : 10;
+    const current = sidebar.offsetWidth;
+    const next = { ArrowLeft: current - step, ArrowRight: current + step, Home: min, End: max };
+    if (!Object.hasOwn(next, event.key)) return;
+    event.preventDefault();
+    save(next[event.key]);
+  };
+  const restore = () => size(workspace.data.sidebarWidth);
+  window.addEventListener('resize', restore);
+  restore();
+  return restore;
 }

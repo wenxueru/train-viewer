@@ -1,7 +1,4 @@
-import { locale } from './i18n.js';
-const formatter = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 5 });
-export const number = n => Number.isFinite(n) ? formatter.format(n) : '—';
-
+import { locale, number } from '../i18n.js';
 function metricFormat(precision, decimal = number) {
   return value => {
     const magnitude = Math.abs(value);
@@ -33,7 +30,11 @@ function timeLabel(value) {
   if (seconds < 60) return seconds && seconds < 1 ? compact(value * 1000) + 'ms' : compact(value) + 's';
   const minutes = Math.floor(seconds / 60);
   const hours = Math.floor(minutes / 60);
-  const parts = [hours && hours + 'h', minutes % 60 && minutes % 60 + 'm', seconds % 60 && compact(seconds % 60) + 's'];
+  const parts = [
+    hours && hours + 'h',
+    minutes % 60 && (minutes % 60) + 'm',
+    seconds % 60 && compact(seconds % 60) + 's',
+  ];
   return (value < 0 ? '−' : '') + parts.filter(Boolean).join(' ');
 }
 
@@ -42,7 +43,7 @@ export function elapsedLabel(seconds) {
   if (seconds < 1) return timeLabel(Math.round(seconds * 1000) / 1000);
   if (seconds < 3600) return timeLabel(Math.floor(seconds));
   const days = Math.floor(seconds / 86400);
-  const remainder = Math.floor(seconds % 86400 / 60) * 60;
+  const remainder = Math.floor((seconds % 86400) / 60) * 60;
   return [days && days + 'd', remainder && timeLabel(remainder)].filter(Boolean).join(' ');
 }
 
@@ -52,7 +53,7 @@ function wallLabel(span) {
   if (span < 600) options.second = '2-digit';
   if (span < 5) options.fractionalSecondDigits = 3;
   const date = new Intl.DateTimeFormat(locale, options);
-  return seconds => Math.abs(seconds) <= 8.64e12 ? date.format(seconds * 1000) : compact(seconds);
+  return seconds => (Math.abs(seconds) <= 8.64e12 ? date.format(seconds * 1000) : compact(seconds));
 }
 
 const identity = n => n;
@@ -139,9 +140,11 @@ function extent(values, trim, includeZero) {
 function axis(values, { scale, min, max, pad, trim, includeZero }) {
   const { transform, inverse, valid } = scale;
   const [dataMin, dataMax] = extent(values, trim, includeZero && valid(0));
-  const start = min ?? dataMin, end = max ?? dataMax;
+  const start = min ?? dataMin,
+    end = max ?? dataMax;
   if (!valid(start) || !valid(end)) return;
-  let low = transform(start), high = transform(end);
+  let low = transform(start),
+    high = transform(end);
   if (low === high) {
     const width = scale === scales.log ? 0.5 : Math.min(1, Math.abs(low) * 0.1 || 1);
     if (min == null) low -= width;
@@ -161,7 +164,8 @@ function axis(values, { scale, min, max, pad, trim, includeZero }) {
     valid,
     ticks: desired => ticks(low, high, desired, scale),
     position: v => (transform(v) - low) / (high - low),
-    value: fraction => fraction === 0 ? left : fraction === 1 ? right : inverse(low + (high - low) * fraction),
+    value: fraction =>
+      fraction === 0 ? left : fraction === 1 ? right : inverse(low + (high - low) * fraction),
   };
 }
 
@@ -176,12 +180,15 @@ export function axes(model, options) {
   if (xScale === scales.log && min <= 0) min = undefined;
   if (xScale === scales.sqrt && min < 0) min = 0;
   const max = zoom?.x?.[1] ?? options.xMax;
-  const xs = [], ys = [], labels = new Map();
+  const xs = [],
+    ys = [],
+    labels = new Map();
   for (const line of series) {
     for (const p of line.points) {
       const showRaw = raw && yScale.valid(p.raw);
       if (!yScale.valid(p.y) && !showRaw) continue;
-      let x0 = p.x, x1 = p.x;
+      let x0 = p.x,
+        x1 = p.x;
       if (category) {
         x0 -= 0.5;
         x1 += 0.5;
@@ -194,7 +201,7 @@ export function axes(model, options) {
         if (xScale === scales.log && x0 <= 0) x0 = min ?? x1 / 10;
         if (x1 <= x0 || (min != null && x1 <= min) || (max != null && x0 >= max)) continue;
       } else if (!xScale.valid(p.x)) continue;
-      if (min != null && x1 < min || max != null && x0 > max) continue;
+      if ((min != null && x1 < min) || (max != null && x0 > max)) continue;
       if (category) labels.set(p.x, p.label ?? line.name);
       xs.push(x0, x1);
       if (yScale.valid(p.y)) ys.push(p.y);
@@ -206,10 +213,19 @@ export function axes(model, options) {
   if (!xs.length) return;
   // A linked interval ending at zero can contain just the zero sample.
   const zeroOnly = xScale === scales.sqrt && max === 0 && zoom?.x?.[0] < 0;
-  const x = axis(xs, { scale: xScale, min, max: zeroOnly ? undefined : max, pad: type === 'scatter' ? 0.05 : 0 });
+  const x = axis(xs, {
+    scale: xScale,
+    min,
+    max: zeroOnly ? undefined : max,
+    pad: type === 'scatter' ? 0.05 : 0,
+  });
   const y = axis(ys, {
-    scale: yScale, min: zoom?.y?.[0] ?? options.yMin, max: zoom?.y?.[1] ?? options.yMax,
-    trim: ignoreOutliers, includeZero: category || type === 'histogram', pad: 0.06,
+    scale: yScale,
+    min: zoom?.y?.[0] ?? options.yMin,
+    max: zoom?.y?.[1] ?? options.yMax,
+    trim: ignoreOutliers,
+    includeZero: category || type === 'histogram',
+    pad: 0.06,
   });
   if (!x || !y) return;
   if (category) {

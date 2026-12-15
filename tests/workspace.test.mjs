@@ -4,9 +4,9 @@ import {
   Workspace, autoPanels, buildPanels, expandSection, layoutOrder, metricLevels, moveBefore, newView,
   resetPanelGrid, sectionTree, setMetricDepth, visibleSections,
 } from '../trainviewer/web/workspace.js';
-import { format, prepareRuns, reorderRuns, visibleRuns } from '../trainviewer/web/runs.js';
-import { buildModel, groupName, groupStyles } from '../trainviewer/web/series.js';
-import { defaultStyle } from '../trainviewer/web/line-style.js';
+import { format, groupName, groupStyles, prepareRuns, reorderRuns, visibleRuns } from '../trainviewer/web/runs/model.js';
+import { buildModel } from '../trainviewer/web/charts/series.js';
+import { defaultStyle } from '../trainviewer/web/charts/line-style.js';
 import { setLanguage, t } from '../trainviewer/web/i18n.js';
 
 test('switching language translates the chart UI while retaining group keys and data labels', ctx => {

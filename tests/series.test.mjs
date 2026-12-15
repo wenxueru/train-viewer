@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { axisKey, buildModel, groupName, validateSpec } from '../trainviewer/web/series.js';
-import { detailLoader, detailRequest } from '../trainviewer/web/detail.js';
+import { groupName } from '../trainviewer/web/runs/model.js';
+import { axisKey, buildModel, validateSpec } from '../trainviewer/web/charts/series.js';
+import { detailLoader, detailRequest } from '../trainviewer/web/panels/detail.js';
 
 const first = {
   name: 'baseline', group: 'model', color: '#123456', start: 100,

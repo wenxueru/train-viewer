@@ -1,4 +1,5 @@
 """Export upstream log definitions for use without the training SDKs."""
+
 from pathlib import Path
 
 from google.protobuf.descriptor_pb2 import FileDescriptorSet

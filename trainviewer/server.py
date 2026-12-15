@@ -1,4 +1,5 @@
 """Local dashboard server shared by the command line and the VS Code extension."""
+
 import errno
 import gzip
 import json
@@ -13,7 +14,8 @@ import time
 import webbrowser
 from collections import Counter
 from contextlib import closing
-from http.client import HTTPConnection, HTTPException as ClientError
+from http.client import HTTPConnection
+from http.client import HTTPException as ClientError
 from pathlib import Path
 from socketserver import ThreadingMixIn
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer
@@ -25,7 +27,11 @@ from werkzeug.wrappers import Request, Response
 from .store import Store
 
 WEB = Path(__file__).with_name("web")
-ASSETS = {file.name for file in WEB.iterdir() if file.suffix in {".js", ".css", ".svg", ".html"}}
+ASSETS = {
+    path.relative_to(WEB).as_posix()
+    for path in WEB.rglob("*")
+    if path.suffix in {".js", ".css", ".svg", ".html"} and path.is_file()
+}
 
 
 def reject_constant(value):
@@ -46,21 +52,25 @@ class Workspace:
             return 200, '"0"', b"{}"
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.path)) as db:
-            db.execute("CREATE TABLE IF NOT EXISTS workspaces "
-                       "(roots TEXT PRIMARY KEY, version INTEGER, body BLOB)")
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS workspaces (roots TEXT PRIMARY KEY, version INTEGER, body BLOB)"
+            )
             if body is not None:
                 # Hold the write lock from version check through commit, across ports.
                 db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT version, body FROM workspaces WHERE roots = ?",
-                             (self.key,)).fetchone()
+            row = db.execute(
+                "SELECT version, body FROM workspaces WHERE roots = ?", (self.key,)
+            ).fetchone()
             version, saved = row or (0, b"{}")
             tag = f'"{version}"'
             if body is None:
                 return 200, tag, saved
             if expected != tag:
                 return 412, tag, saved
-            db.execute("INSERT OR REPLACE INTO workspaces VALUES (?, ?, ?)",
-                       (self.key, version + 1, body))
+            db.execute(
+                "INSERT OR REPLACE INTO workspaces VALUES (?, ?, ?)",
+                (self.key, version + 1, body),
+            )
             db.commit()
             return 200, f'"{version + 1}"', body
 
@@ -81,7 +91,9 @@ class Dashboard(ThreadingMixIn, WSGIServer):
         self.version = 0
         self.checked = 0
         names = Counter(p.name or str(p) for p in roots)
-        self.title = ", ".join(f"{name} × {n}" if n > 1 else name for name, n in names.items())
+        self.title = ", ".join(
+            f"{name} × {n}" if n > 1 else name for name, n in names.items()
+        )
         super().__init__(("127.0.0.1", port), Handler)
         self.set_app(self.handle_request_wsgi)
 
@@ -94,16 +106,25 @@ class Dashboard(ThreadingMixIn, WSGIServer):
                     self.bodies = {}
                     self.version += 1
                 self.checked = time.monotonic()
-            tag = f'{self.session}-{self.version}'
+            tag = f"{self.session}-{self.version}"
             if request.if_none_match.contains_weak(tag):
                 return tag, None
             # Only the immediately preceding revision can apply this update.
             runs = self.store.runs
-            delta = (request.args.get("delta") == "1" and self.version > 1
-                     and request.if_none_match.contains_weak(f'{self.session}-{self.version - 1}')
-                     and not self.changed.issuperset(runs))
+            delta = (
+                request.args.get("delta") == "1"
+                and self.version > 1
+                and request.if_none_match.contains_weak(
+                    f"{self.session}-{self.version - 1}"
+                )
+                and not self.changed.issuperset(runs)
+            )
             if delta not in self.bodies:
-                items = [run.describe() for key, run in runs.items() if not delta or key in self.changed]
+                items = [
+                    run.describe()
+                    for key, run in runs.items()
+                    if not delta or key in self.changed
+                ]
                 data = {"title": self.title, "runs": items}
                 if delta:
                     data["order"] = list(runs)
@@ -127,7 +148,9 @@ class Dashboard(ThreadingMixIn, WSGIServer):
 
     def dispatch(self, request):
         host = request.headers.get("Host", "")
-        if not re.fullmatch(r"(?:127\.0\.0\.1|localhost)(?::\d+)?", host, re.I):
+        if not re.fullmatch(
+            r"(?:127\.0\.0\.1|localhost)(?::\d+)?", host, re.IGNORECASE
+        ):
             raise Forbidden()
         path = request.path
         if request.method == "PUT":
@@ -163,7 +186,9 @@ class Dashboard(ThreadingMixIn, WSGIServer):
         response.vary.add("Accept-Encoding")
         if request.accept_encodings["gzip"] and response.content_length > 1024:
             response.direct_passthrough = False
-            response.set_data(gzip.compress(response.get_data(), compresslevel=1, mtime=0))
+            response.set_data(
+                gzip.compress(response.get_data(), compresslevel=1, mtime=0)
+            )
             response.content_encoding = "gzip"
             response.set_etag(response.get_etag()[0] + "-gzip")
         return response.make_conditional(request)
@@ -173,7 +198,9 @@ class Dashboard(ThreadingMixIn, WSGIServer):
             status, tag, data = self.workspace.access(body, expected)
         except (OSError, sqlite3.Error):
             return Response("Cannot access saved workspace", status=500)
-        return Response(data, status=status, mimetype="application/json", headers={"ETag": tag})
+        return Response(
+            data, status=status, mimetype="application/json", headers={"ETag": tag}
+        )
 
     def save_workspace(self, request):
         if "If-Match" not in request.headers:
@@ -209,9 +236,16 @@ class Dashboard(ThreadingMixIn, WSGIServer):
         response = Response(data, content_type=mime)
         # Werkzeug rejects suffixes longer than the media instead of starting at byte zero.
         span = request.range
-        if span and span.units == "bytes" and len(span.ranges) == 1 and span.ranges[0][0] < -len(data):
+        if (
+            span
+            and span.units == "bytes"
+            and len(span.ranges) == 1
+            and span.ranges[0][0] < -len(data)
+        ):
             request.environ["HTTP_RANGE"] = "bytes=0-"
-        return response.make_conditional(request, accept_ranges=True, complete_length=len(data))
+        return response.make_conditional(
+            request, accept_ranges=True, complete_length=len(data)
+        )
 
     def run_data(self, request):
         args = request.args
@@ -221,14 +255,23 @@ class Dashboard(ThreadingMixIn, WSGIServer):
                 run = self.store.runs[args["id"]]
                 if request.path == "/api/logs":
                     offset = args.get("start")
-                    result = run.console.page(run.path, run.wandb, args.get("q", ""), args.get("channel", ""),
-                                              max(0, int(offset)) if offset else None)
+                    result = run.console.page(
+                        run.path,
+                        run.wandb,
+                        args.get("q", ""),
+                        args.get("channel", ""),
+                        max(0, int(offset)) if offset else None,
+                    )
                 else:
                     keys = set(args.getlist("key"))
                     if not keys:
                         raise NotFound()
-                    result = run.window(keys, args.get("axis", ""), float(args.get("low", "")),
-                                        float(args.get("high", "")))
+                    result = run.window(
+                        keys,
+                        args.get("axis", ""),
+                        float(args.get("low", "")),
+                        float(args.get("high", "")),
+                    )
         except KeyError:
             raise NotFound() from None
         except (ValueError, OSError):
@@ -275,7 +318,9 @@ def serve(roots, *, port=None, browser=False, extension=False):
             if path.suffix != ".wandb" and "tfevents." not in path.name:
                 raise ValueError(f"Expected a .wandb or tfevents file: {path}")
     paths = sorted(map(str, roots))
-    directory = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "trainviewer"
+    directory = (
+        Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "trainviewer"
+    )
     if extension:
         existing = running_port(directory, paths)
         if existing:
@@ -286,7 +331,9 @@ def serve(roots, *, port=None, browser=False, extension=False):
         server = Dashboard(roots, 6006 if port is None else port)
     except OSError as error:
         if port is not None or error.errno != errno.EADDRINUSE:
-            raise OSError(f"Cannot start server: {error}. Try --port 0 for a free port.") from error
+            raise OSError(
+                f"Cannot start server: {error}. Try --port 0 for a free port."
+            ) from error
         server = Dashboard(roots, 0)
     port = server.server_port
     url = f"http://127.0.0.1:{port}/"
@@ -304,9 +351,19 @@ def serve(roots, *, port=None, browser=False, extension=False):
         # another extension host's stdin would leave dangling panels on close.
         try:
             directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-            with tempfile.NamedTemporaryFile(mode="w", dir=directory, suffix=".json", delete=False) as entry:
+            with tempfile.NamedTemporaryFile(
+                mode="w", dir=directory, suffix=".json", delete=False
+            ) as entry:
                 registration = Path(entry.name)
-                json.dump(dict(protocol=3, port=port, roots=paths, session=server.session), entry)
+                json.dump(
+                    {
+                        "protocol": 3,
+                        "port": port,
+                        "roots": paths,
+                        "session": server.session,
+                    },
+                    entry,
+                )
         except OSError as error:
             print(f"Service discovery unavailable: {error}", file=sys.stderr)
         print(f"Train Viewer  {url}", flush=True)

@@ -1,4 +1,5 @@
 """Generate local TensorBoard and W&B runs with synthetic metrics, images and weights."""
+
 import io
 import math
 import os
@@ -26,16 +27,19 @@ def metrics(seed, rate):
         x = step / 2000
         noise = rng.gauss(0, 0.05)
         loss = math.exp(-x * speed)
-        yield step, {
-            "train/loss": max(0.01, 2.15 * loss + 0.22 + noise * 1.6),
-            "train/accuracy": min(1, 0.955 - 0.74 * loss - noise * 0.54),
-            "train/learning_rate": rate * min(10 * x, 1) * (1 + math.cos(math.pi * x)) / 2,
-            "train/grad_norm": 1.9 * loss + abs(rng.gauss(0, 0.38)) + 0.24,
-            "validation/loss": 1.95 * loss + 0.29 + x ** 4 * 0.13 + noise,
-            "validation/accuracy": 0.92 - 0.71 * loss - noise * 0.35,
-            "epoch": step / 100,
-            "tokens": step * 8192,
-        }
+        yield (
+            step,
+            {
+                "train/loss": max(0.01, 2.15 * loss + 0.22 + noise * 1.6),
+                "train/accuracy": min(1, 0.955 - 0.74 * loss - noise * 0.54),
+                "train/learning_rate": rate * min(10 * x, 1) * (1 + math.cos(math.pi * x)) / 2,
+                "train/grad_norm": 1.9 * loss + abs(rng.gauss(0, 0.38)) + 0.24,
+                "validation/loss": 1.95 * loss + 0.29 + x**4 * 0.13 + noise,
+                "validation/accuracy": 0.92 - 0.71 * loss - noise * 0.35,
+                "epoch": step / 100,
+                "tokens": step * 8192,
+            },
+        )
 
 
 def diagnostics(step, seed):
@@ -74,12 +78,17 @@ def tensorboard_run(path, seed, rate):
                 image, weights, counts, edges = diagnostics(step, seed)
                 png = io.BytesIO()
                 image.save(png, format="PNG")
-                preview = Summary.Image(width=image.width, height=image.height, colorspace=3,
-                                        encoded_image_string=png.getvalue())
+                preview = Summary.Image(
+                    width=image.width, height=image.height, colorspace=3, encoded_image_string=png.getvalue()
+                )
                 histogram = HistogramProto(
-                    min=weights.min(), max=weights.max(), num=weights.size,
-                    sum=weights.sum(), sum_squares=np.square(weights).sum(),
-                    bucket_limit=edges, bucket=[0, *counts],
+                    min=weights.min(),
+                    max=weights.max(),
+                    num=weights.size,
+                    sum=weights.sum(),
+                    sum_squares=np.square(weights).sum(),
+                    bucket_limit=edges,
+                    bucket=[0, *counts],
                 )
                 values.append(Summary.Value(tag="validation/activation_map", image=preview))
                 values.append(Summary.Value(tag="weights/conv1", histo=histogram))
@@ -91,8 +100,15 @@ def tensorboard_run(path, seed, rate):
 
 def wandb_run(root, name, group, seed, rate, optimizer):
     config = run_config(seed, rate, optimizer)
-    with wandb.init(dir=str(root), mode="offline", project="demo", name=name, group=group,
-                    tags=["resnet50", group, f"seed-{seed}"], config=config) as run:
+    with wandb.init(
+        dir=str(root),
+        mode="offline",
+        project="demo",
+        name=name,
+        group=group,
+        tags=["resnet50", group, f"seed-{seed}"],
+        config=config,
+    ) as run:
         run.define_metric("train/*", step_metric="tokens")
         for step, row in metrics(seed, rate):
             if step % 250 == 0:

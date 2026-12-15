@@ -1,14 +1,16 @@
 """Read complete log records up to a stable end offset while training continues."""
+
 import struct
 from pathlib import Path
 
 from google.protobuf import descriptor_pool, message_factory
 from google.protobuf.descriptor_pb2 import FileDescriptorSet
 
-
 # Keep the SDK schema versions independent of any training libraries in this process.
 _pool = descriptor_pool.DescriptorPool()
-for _schema in FileDescriptorSet.FromString(Path(__file__).with_name("logs.pb").read_bytes()).file:
+for _schema in FileDescriptorSet.FromString(
+    Path(__file__).with_name("logs.pb").read_bytes()
+).file:
     _pool.Add(_schema)
 
 
@@ -28,7 +30,7 @@ def tensorboard_records(stream, end):
     # after the trailing CRC so a concurrent writer can finish the last event.
     remaining = end - stream.tell()
     while remaining >= 16:
-        size, = struct.unpack("<Q4x", stream.read(12))
+        (size,) = struct.unpack("<Q4x", stream.read(12))
         remaining -= size + 16
         if remaining < 0:
             return

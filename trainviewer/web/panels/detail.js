@@ -1,4 +1,4 @@
-import { chartKeys, metricKey } from './series.js';
+import { chartKeys, metricKey } from '../charts/series.js';
 
 // Only load the inputs used by this panel, including metrics referenced by the Y formula.
 export function detailRequest(runs, spec) {
@@ -10,8 +10,10 @@ export function detailRequest(runs, spec) {
   const axis = builtin ? spec.x : 'metric:' + metricKey(spec.x);
   function sampled(run) {
     if (!run.sampled?.some(key => keys.has(key))) return false;
-    return ys.some(key => Object.hasOwn(run.metrics, key) ||
-      (key.startsWith('config:') && run.config?.[key.slice(7)] != null));
+    return ys.some(
+      key =>
+        Object.hasOwn(run.metrics, key) || (key.startsWith('config:') && run.config?.[key.slice(7)] != null),
+    );
   }
   return { axis, keys, sampled };
 }
@@ -22,8 +24,11 @@ async function readWindow(run, params, keys, signal) {
   if (!response.ok) throw new Error(response.statusText);
   const data = await response.json();
   // Keep sparse series outside this block available for interpolation.
-  return { ...run, metrics: { ...run.metrics, ...data.metrics },
-    sampled: [...run.sampled.filter(k => !Object.hasOwn(data.metrics, k)), ...data.sampled] };
+  return {
+    ...run,
+    metrics: { ...run.metrics, ...data.metrics },
+    sampled: [...run.sampled.filter(k => !Object.hasOwn(data.metrics, k)), ...data.sampled],
+  };
 }
 
 // Linked panels request the same log interval together. Read it once per run.
@@ -47,9 +52,13 @@ export function detailLoader(runs) {
     }
     for (const metric of request.keys) batch.keys.add(metric);
     batch.users++;
-    signal.addEventListener('abort', () => {
-      if (--batch.users === 0) batch.controller.abort();
-    }, { once: true });
+    signal.addEventListener(
+      'abort',
+      () => {
+        if (--batch.users === 0) batch.controller.abort();
+      },
+      { once: true },
+    );
     return batch.result;
   }
   return async (request, range, signal) => {

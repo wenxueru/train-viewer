@@ -1,11 +1,14 @@
-import { locale, t } from './i18n.js';
-import { button, element as node } from './ui.js';
+import { locale, t } from '../i18n.js';
+import { button, element as node } from '../ui.js';
 
 function control(title, path, action) {
   const button = node('button', 'icon');
   button.title = title;
   button.setAttribute('aria-label', title);
-  button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + path + '"/></svg>';
+  button.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+    path +
+    '"/></svg>';
   button.onclick = action;
   return button;
 }
@@ -32,7 +35,13 @@ function timeline(name, select) {
   }
   function update(ticks, step) {
     steps = ticks;
-    const index = step == null ? ticks.length - 1 : Math.max(0, ticks.findLastIndex(t => t <= step));
+    const index =
+      step == null
+        ? ticks.length - 1
+        : Math.max(
+            0,
+            ticks.findLastIndex(t => t <= step),
+          );
     slider.max = ticks.length - 1;
     slider.value = index;
     slider.disabled = ticks.length === 1;
@@ -54,7 +63,8 @@ async function pointCloud(host, url, color, signal) {
   if (signal.aborted) return;
   const points = data.points ?? data;
   const samples = [];
-  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  const min = [Infinity, Infinity, Infinity],
+    max = [-Infinity, -Infinity, -Infinity];
   const stride = Math.max(1, Math.ceil(points.length / 30000));
   for (let i = 0; i < points.length; i += stride) {
     const point = points[i];
@@ -83,7 +93,9 @@ async function pointCloud(host, url, color, signal) {
   canvas.setAttribute('aria-label', canvas.title);
   host.replaceChildren(canvas);
   const ctx = canvas.getContext('2d');
-  let yaw = 0, pitch = 0, zoom = 1;
+  let yaw = 0,
+    pitch = 0,
+    zoom = 1;
   let pending;
   function redraw() {
     pending ??= requestAnimationFrame(draw);
@@ -97,9 +109,14 @@ async function pointCloud(host, url, color, signal) {
     if (canvas.height !== height) canvas.height = height;
     ctx.clearRect(0, 0, width, height);
     const scale = Math.min(width, height) * 0.95 * zoom;
-    const c = Math.cos(yaw), s = Math.sin(yaw);
-    const a = Math.cos(pitch), b = Math.sin(pitch);
-    for (const { xyz: [x, y, z], tint } of samples) {
+    const c = Math.cos(yaw),
+      s = Math.sin(yaw);
+    const a = Math.cos(pitch),
+      b = Math.sin(pitch);
+    for (const {
+      xyz: [x, y, z],
+      tint,
+    } of samples) {
       const u = c * x + s * z;
       const v = a * y - b * (c * z - s * x);
       ctx.fillStyle = tint;
@@ -108,10 +125,14 @@ async function pointCloud(host, url, color, signal) {
   }
   const resize = new ResizeObserver(redraw);
   resize.observe(canvas);
-  signal.addEventListener('abort', () => {
-    resize.disconnect();
-    cancelAnimationFrame(pending);
-  }, { once: true });
+  signal.addEventListener(
+    'abort',
+    () => {
+      resize.disconnect();
+      cancelAnimationFrame(pending);
+    },
+    { once: true },
+  );
   canvas.onpointerdown = event => canvas.setPointerCapture(event.pointerId);
   canvas.onpointermove = event => {
     if (!canvas.hasPointerCapture(event.pointerId)) return;
@@ -162,9 +183,15 @@ function mediaCard(run, tag, expand) {
   function update(history, target) {
     // Keep sparse runs aligned without displaying frames from the future.
     const frame = history.findLast(item => item.step <= target);
-    const url = frame && 'api/media?' + new URLSearchParams({
-      id: run.id, tag, index: frame.index, step: frame.step,
-    });
+    const url =
+      frame &&
+      'api/media?' +
+        new URLSearchParams({
+          id: run.id,
+          tag,
+          index: frame.index,
+          step: frame.step,
+        });
     if (active === url) return;
     clear();
     active = url;
@@ -228,14 +255,19 @@ export function renderMedia(container, runs, query, state, onChange) {
   let groups = collect(runs, query);
   if (!groups.size) {
     const empty = node('div', 'empty');
-    if (!runs.length) empty.append(node('h2', '', t('No runs selected')), t('Select a run to view its media.'));
+    if (!runs.length)
+      empty.append(node('h2', '', t('No runs selected')), t('Select a run to view its media.'));
     else if (query) empty.append(node('h2', '', t('No matching media')), t('Try another tag.'));
-    else empty.append(node('h2', '', t('No media logged')), t('Images, video, audio and point clouds appear here when logged.'));
+    else
+      empty.append(
+        node('h2', '', t('No media logged')),
+        t('Images, video, audio and point clouds appear here when logged.'),
+      );
     container.append(empty);
     return;
   }
 
-  const settings = state.media ??= {};
+  const settings = (state.media ??= {});
   const sync = node('input', '');
   sync.type = 'checkbox';
   sync.checked = settings.sync ?? true;
@@ -263,7 +295,10 @@ export function renderMedia(container, runs, query, state, onChange) {
     const { run } = groups.get(tag)[index];
     const dialog = node('dialog', 'media-dialog');
     const top = node('div', 'media-heading');
-    top.append(node('h2', '', tag), button('close', t('Close'), () => dialog.close()));
+    top.append(
+      node('h2', '', tag),
+      button('close', t('Close'), () => dialog.close()),
+    );
     const view = mediaCard(run, tag);
     const bar = timeline(tag, step => select(id, step));
     zoom = { dialog, view, bar, id };
@@ -292,8 +327,12 @@ export function renderMedia(container, runs, query, state, onChange) {
       const bar = timeline(run.displayName + ' · ' + tag, step => select(id, step));
       const view = mediaCard(run, tag, () => expand(id));
       view.card.append(bar.root);
-      view.card.onpointerenter = () => { selected = id; };
-      view.card.addEventListener('focusin', () => { selected = id; });
+      view.card.onpointerenter = () => {
+        selected = id;
+      };
+      view.card.addEventListener('focusin', () => {
+        selected = id;
+      });
       grid.append(view.card);
       panels.set(id, { tag, index, view, bar });
     });
@@ -352,10 +391,13 @@ export function renderMedia(container, runs, query, state, onChange) {
     for (const [tag, tracks] of groups) {
       const updated = next.get(tag);
       if (updated?.length !== tracks.length) return false;
-      if (tracks.some(({ run }, i) => {
-        const other = updated[i].run;
-        return run.id !== other.id || run.color !== other.color || run.displayName !== other.displayName;
-      })) return false;
+      if (
+        tracks.some(({ run }, i) => {
+          const other = updated[i].run;
+          return run.id !== other.id || run.color !== other.color || run.displayName !== other.displayName;
+        })
+      )
+        return false;
     }
     groups = next;
     refresh();

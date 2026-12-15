@@ -1,13 +1,33 @@
-import { initSidebar } from './sidebar.js';
+import { initSidebar } from './layout.js';
 import { bindLabels, locale, setLanguage, t } from './i18n.js';
-import { $, element, icon, initUI, popup, dismissMenu, askName, promptAction, controls } from './ui.js';
-import { Workspace, newView, namesOf, autoPanels, buildPanels, sectionTree, expandSection, addSection, metricLevels, setMetricDepth } from './workspace.js';
-import { clearCharts, dashboard, chartsBusy, highlightRuns, resetZoom, settings, unlockCursor } from './panels.js';
-import { prepareRuns, visibleRuns, sidebar, compare } from './runs.js';
-import { runTable } from './run-table.js';
-import { logs } from './logs.js';
-import { renderMedia } from './media.js';
-import { defaultStyle } from './line-style.js';
+import { $, element, icon, initUI, popup, dismissMenu, askName, promptAction } from './ui.js';
+import { controls } from './panels/controls.js';
+import {
+  Workspace,
+  newView,
+  namesOf,
+  autoPanels,
+  buildPanels,
+  sectionTree,
+  expandSection,
+  addSection,
+  metricLevels,
+  setMetricDepth,
+} from './workspace.js';
+import {
+  dashboard,
+  chartsBusy,
+  highlightRuns,
+  resetZoom,
+  settings,
+  unlockCursor,
+} from './panels/dashboard.js';
+import { prepareRuns, visibleRuns } from './runs/model.js';
+import { sidebar } from './runs/sidebar.js';
+import { runTable, compare } from './runs/tables.js';
+import { logs } from './views/logs.js';
+import { renderMedia } from './views/media.js';
+import { defaultStyle } from './charts/line-style.js';
 
 initUI();
 const translatePage = bindLabels(document.body);
@@ -33,11 +53,15 @@ const content = $('#content');
 const search = $('#findMetric');
 // Searching opens matching branches without changing the saved folds.
 const searchFolds = { collapsed: [] };
-const folds = () => search.value.trim() ? searchFolds : workspace.view;
+const folds = () => (search.value.trim() ? searchFolds : workspace.view);
 const workspace = new Workspace(notice);
 const runSlots = new Map();
-let runs = [], automatic = [], etag, activeContent;
-let live = true, loading = false;
+let runs = [],
+  automatic = [],
+  etag,
+  activeContent;
+let live = true,
+  loading = false;
 const restoreSidebar = initSidebar(workspace);
 let receivedRuns = false;
 function setTheme(isDark) {
@@ -117,11 +141,11 @@ function viewName(view) {
 }
 
 $('#views').onclick = event => {
-  const {views,active} = workspace.data;
+  const { views, active } = workspace.data;
   const names = views.map(viewName);
   function add(title, source) {
     askName(title, source ? t('{0} copy', viewName(source)) : '', names, name => {
-      const view = source ? structuredClone(source) : newView(name,false);
+      const view = source ? structuredClone(source) : newView(name, false);
       view.name = name;
       view.named = true;
       views.push(view);
@@ -130,21 +154,33 @@ $('#views').onclick = event => {
   }
   popup(event.currentTarget, [
     t('Workspace views'),
-    ...views.map((v,i) => [viewName(v), () => selectView(i), i === active]),
+    ...views.map((v, i) => [viewName(v), () => selectView(i), i === active]),
     t('Manage'),
     [t('New blank view'), () => add(t('New view'))],
-    [t('Duplicate view'), () => add(t('Duplicate view'),workspace.view)],
-    [t('Rename view'), () => askName(t('Rename view'), viewName(workspace.view), names.filter((_,i) => i !== active), name => {
-      workspace.view.name = name;
-      workspace.view.named = true;
-      change();
-    })],
-    views.length > 1 && [t('Delete view'), () => {
-      promptAction(t('Delete view'), t('Delete'), element('p','',viewName(workspace.view)), () => {
-        views.splice(active,1);
-        selectView(Math.max(0,active - 1));
-      });
-    }],
+    [t('Duplicate view'), () => add(t('Duplicate view'), workspace.view)],
+    [
+      t('Rename view'),
+      () =>
+        askName(
+          t('Rename view'),
+          viewName(workspace.view),
+          names.filter((_, i) => i !== active),
+          name => {
+            workspace.view.name = name;
+            workspace.view.named = true;
+            change();
+          },
+        ),
+    ],
+    views.length > 1 && [
+      t('Delete view'),
+      () => {
+        promptAction(t('Delete view'), t('Delete'), element('p', '', viewName(workspace.view)), () => {
+          views.splice(active, 1);
+          selectView(Math.max(0, active - 1));
+        });
+      },
+    ],
   ]);
 };
 
@@ -209,8 +245,9 @@ function change(scope) {
 
 function render(scope = 'all') {
   const view = workspace.view;
-  const items = prepareRuns(runs,view,document.documentElement.classList.contains('dark'));
-  const selected = visibleRuns(items,view);
+  const items = prepareRuns(runs, view, document.documentElement.classList.contains('dark'));
+  const selected = visibleRuns(items, view);
+  const chartData = { runs: items, selected, automatic };
   const query = search.value.trim();
   if (scope === 'all' || scope === 'live') {
     dismissMenu();
@@ -221,32 +258,49 @@ function render(scope = 'all') {
     }
     const charts = view.tab === 'metrics';
     $('#chartTools').hidden = !charts;
-    search.placeholder = {metrics:t('Search metrics'),media:t('Search media'),runs:t('Search runs'),logs:t('Search logs'),table:t('Search fields')}[view.tab];
+    search.placeholder = {
+      metrics: t('Search metrics'),
+      media: t('Search media'),
+      runs: t('Search runs'),
+      logs: t('Search logs'),
+      table: t('Search fields'),
+    }[view.tab];
     search.setAttribute('aria-label', search.placeholder);
-    sidebar($('#runSidebar'),items,view,change,highlightRuns);
+    sidebar($('#runSidebar'), items, view, change, highlightRuns);
     if (charts) {
-      controls($('#settings'),settings(view),namesOf(runs,'metrics'),(key,value) => {
-        view.settings[key] = value;
-        if (key === 'x' || key === 'syncZoom') resetZoom();
-        if (key === 'syncHover') unlockCursor();
-        change('content');
-      }, { x: $('#quick'), smoothing: $('#smoothing') });
+      if (scope === 'live' && activeContent?.update?.(chartData)) return;
+      controls(
+        $('#settings'),
+        settings(view),
+        namesOf(runs, 'metrics'),
+        (key, value) => {
+          view.settings[key] = value;
+          if (key === 'x' || key === 'syncZoom') resetZoom();
+          if (key === 'syncHover') unlockCursor();
+          change('content');
+        },
+        { x: $('#quick'), smoothing: $('#smoothing') },
+      );
     }
   }
-  if (scope === 'live' && ['media','logs'].includes(view.tab) && activeContent?.update?.(selected,query,view)) return;
-  activeContent?.();
+  if (
+    scope === 'live' &&
+    ['media', 'logs'].includes(view.tab) &&
+    activeContent?.update?.(selected, query, view)
+  )
+    return;
+  const mounted = activeContent?.();
   activeContent = null;
-  clearCharts();
   content.replaceChildren();
   if (!receivedRuns) {
     if (!$('#status').textContent) content.append(element('div', 'empty', t('Reading logs…')));
     return;
   }
-  if (view.tab === 'runs') runTable(content,items,view,query,change);
-  if (view.tab === 'logs') activeContent = logs(content,selected,view,query,change);
-  if (view.tab === 'table') compare(content,selected,view,query,change);
-  if (view.tab === 'media') activeContent = renderMedia(content,selected,query,view,change);
-  if (view.tab === 'metrics') dashboard(view,items,selected,automatic,query,change,folds());
+  if (view.tab === 'runs') runTable(content, items, view, query, change);
+  if (view.tab === 'logs') activeContent = logs(content, selected, view, query, change);
+  if (view.tab === 'table') compare(content, selected, view, query, change);
+  if (view.tab === 'media') activeContent = renderMedia(content, selected, query, view, change);
+  if (view.tab === 'metrics') activeContent = dashboard(view, chartData, query, change, folds(), mounted);
 }
 
 $('#close').onclick = () => $('#expanded').close();
@@ -286,15 +340,26 @@ for (const button of document.querySelectorAll('nav button')) {
 document.addEventListener('keydown', event => {
   if (event.defaultPrevented) return;
   if (event.key === 'Escape' && !$('dialog[open], :popover-open')) unlockCursor();
-  if (event.key === '/' && !$('dialog[open]') && !event.target.matches('input,textarea,select,[contenteditable]')) {
+  if (
+    event.key === '/' &&
+    !$('dialog[open]') &&
+    !event.target.matches('input,textarea,select,[contenteditable]')
+  ) {
     event.preventDefault();
     search.focus();
   }
 });
 
 function busy() {
-  return document.body.classList.contains('resizing-side') || chartsBusy() || $('#runs.dragging, .run-grid th.dragging, .plot canvas:active') || !$('#menu').hidden || $('dialog[open]:not(#expanded, .media-dialog)') ||
-    $(':popover-open') || $('select:is(:active, :open)');
+  return (
+    document.body.classList.contains('resizing-side') ||
+    chartsBusy() ||
+    $('#runs.dragging, .run-grid th.dragging, .plot canvas:active') ||
+    !$('#menu').hidden ||
+    $('dialog[open]:not(#expanded, .media-dialog)') ||
+    $(':popover-open') ||
+    $('select:is(:active, :open)')
+  );
 }
 async function refresh(manual = false, ready) {
   if (loading || (!manual && busy())) return;
@@ -302,7 +367,8 @@ async function refresh(manual = false, ready) {
   $('#refresh').classList.add('refreshing');
   try {
     const [response] = await Promise.all([
-      etag ? fetch('api/runs?delta=1', {headers: {'If-None-Match': etag}}) : fetch('api/runs'), ready,
+      etag ? fetch('api/runs?delta=1', { headers: { 'If-None-Match': etag } }) : fetch('api/runs'),
+      ready,
     ]);
     if (response.status === 304 && workspace.view.tab === 'logs') activeContent?.refresh();
     if (response.status !== 304) {
@@ -324,7 +390,10 @@ async function refresh(manual = false, ready) {
       render('live');
       etag = response.headers.get('ETag');
     }
-    $('#status').textContent = runs.filter(r => r.error).map(r => r.name + ' · ' + t(r.error)).join(' / ');
+    $('#status').textContent = runs
+      .filter(r => r.error)
+      .map(r => r.name + ' · ' + t(r.error))
+      .join(' / ');
   } catch (error) {
     if (!receivedRuns) content.replaceChildren();
     $('#status').textContent = t('Unable to refresh') + ' · ' + error.message;
@@ -335,7 +404,7 @@ async function refresh(manual = false, ready) {
   }
 }
 function updateLive() {
-  $('#live').classList.toggle('paused',!live);
+  $('#live').classList.toggle('paused', !live);
   $('#live span').textContent = live ? t('Live') : t('Paused');
   $('#live').setAttribute('aria-label', $('#live span').textContent);
   $('#live').title = live ? t('Pause automatic updates') : t('Resume automatic updates');
@@ -349,6 +418,11 @@ $('#live').onclick = () => {
 $('#refresh').onclick = () => refresh(true);
 applyLanguage();
 theme();
-const ready = workspace.load().catch(error => notice(error.message, 'load')).then(loadView);
+const ready = workspace
+  .load()
+  .catch(error => notice(error.message, 'load'))
+  .then(loadView);
 await refresh(true, ready);
-setInterval(() => { if (live && !document.hidden) refresh(); }, 3000);
+setInterval(() => {
+  if (live && !document.hidden) refresh();
+}, 3000);

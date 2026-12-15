@@ -1,10 +1,11 @@
-import { t } from './i18n.js';
+import { t } from '../i18n.js';
 import { lineSample, patterns } from './line-style.js';
-import { axes, elapsedLabel, scaleName } from './chart-axis.js';
+import { axes, elapsedLabel, scaleName } from './axis.js';
 
 function fit(ctx, text, width) {
   if (!text || ctx.measureText(text).width <= width) return text;
-  let low = 0, high = text.length;
+  let low = 0,
+    high = text.length;
   while (low < high) {
     const mid = Math.ceil((low + high) / 2);
     if (ctx.measureText(text.slice(0, mid) + '…').width > width) high = mid - 1;
@@ -67,11 +68,18 @@ function drawAxes(ctx, scales, model, width, height, colors) {
     ctx.restore();
   }
   return {
-    left, top, right, bottom, px, py,
+    left,
+    top,
+    right,
+    bottom,
+    px,
+    py,
     xValue: position => x.value((position - left) / (right - left)),
     yValue: position => y.value((bottom - position) / (bottom - top)),
-    validX: x.valid, validY: y.valid,
-    formatX: x.readout, formatY: y.readout,
+    validX: x.valid,
+    validY: y.valid,
+    formatX: x.readout,
+    formatY: y.readout,
   };
 }
 
@@ -90,7 +98,8 @@ function dots(ctx, points, key, box, radius) {
   ctx.beginPath();
   for (const point of points) {
     if (!box.validX(point.x) || !box.validY(point[key])) continue;
-    const x = box.px(point.x), y = box.py(point[key]);
+    const x = box.px(point.x),
+      y = box.py(point[key]);
     ctx.moveTo(x + radius, y);
     ctx.arc(x, y, radius, 0, 2 * Math.PI);
   }
@@ -102,7 +111,9 @@ function stroke(ctx, line, key, box) {
   if (lineStyle === 'points') return dots(ctx, points, key, box, key === 'raw' ? 1 : 2);
   ctx.setLineDash(patterns[lineStyle].dash);
   ctx.beginPath();
-  let connected = false, count = 0, first;
+  let connected = false,
+    count = 0,
+    first;
   const isolated = [];
   for (const point of points) {
     if (!box.validX(point.x) || !box.validY(point[key])) {
@@ -111,7 +122,8 @@ function stroke(ctx, line, key, box) {
       count = 0;
       continue;
     }
-    const x = box.px(point.x), y = box.py(point[key]);
+    const x = box.px(point.x),
+      y = box.py(point[key]);
     if (connected) ctx.lineTo(x, y);
     else ctx.moveTo(x, y);
     connected = true;
@@ -138,10 +150,13 @@ function drawColumns(ctx, model, box, focus) {
   }
   const histogram = model.type === 'histogram';
   for (const [x, entries] of categories) {
-    const width = histogram ? 0 : Math.min(72, Math.abs(px(x + 1) - px(x)) * 0.76 / entries.length);
+    const width = histogram ? 0 : Math.min(72, (Math.abs(px(x + 1) - px(x)) * 0.76) / entries.length);
     for (const [index, { p, line }] of entries.entries()) {
-      const start = histogram ? (box.validX(p.x0) ? px(p.x0) : left) :
-        px(x) + (index - entries.length / 2) * width;
+      const start = histogram
+        ? box.validX(p.x0)
+          ? px(p.x0)
+          : left
+        : px(x) + (index - entries.length / 2) * width;
       const end = histogram ? px(p.x1) : start + width;
       if (histogram && !(end > start)) continue;
       const gap = end - start > 4 ? 1 : 0;
@@ -196,28 +211,38 @@ function drawSeries(ctx, model, box, options, focus) {
 }
 
 function render(canvas, model, options, focus, previous) {
-  const width = canvas.clientWidth, height = canvas.clientHeight;
+  const width = canvas.clientWidth,
+    height = canvas.clientHeight;
   if (!width || !height) return;
   const ratio = window.devicePixelRatio || 1;
-  const pixelWidth = Math.round(width * ratio), pixelHeight = Math.round(height * ratio);
+  const pixelWidth = Math.round(width * ratio),
+    pixelHeight = Math.round(height * ratio);
   if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
   if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
   const ctx = canvas.getContext('2d');
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, width, height);
   const css = getComputedStyle(canvas);
-  const colors = { sub: css.getPropertyValue('--sub'), label: css.getPropertyValue('--label'),
-    line: css.getPropertyValue('--chart-grid') };
+  const colors = {
+    sub: css.getPropertyValue('--sub'),
+    label: css.getPropertyValue('--label'),
+    line: css.getPropertyValue('--chart-grid'),
+  };
   ctx.font = '11.5px system-ui, sans-serif';
   const scales = previous?.scales ?? axes(model, options);
   if (!scales) {
     ctx.textAlign = 'center';
     ctx.fillStyle = colors.sub;
     const names = [scaleName(options, 'x'), scaleName(options, 'y')];
-    const message = options.zoom ? t('No points here · Double-click to reset') :
-      !model.series.length ? t('No matching data for the selected runs and axes.') :
-      names.includes('log') ? t('No positive values for log scale') :
-      names.includes('sqrt') ? t('No nonnegative values for sqrt scale') : t('No data in range');
+    const message = options.zoom
+      ? t('No points here · Double-click to reset')
+      : !model.series.length
+        ? t('No matching data for the selected runs and axes.')
+        : names.includes('log')
+          ? t('No positive values for log scale')
+          : names.includes('sqrt')
+            ? t('No nonnegative values for sqrt scale')
+            : t('No data in range');
     ctx.fillText(message, width / 2, height / 2);
     return;
   }
@@ -227,20 +252,23 @@ function render(canvas, model, options, focus, previous) {
   if (model.type === 'line') {
     // The horizontal axis may be an arbitrary metric. Sort only the lookup
     // index and leave the trace in its original recording order.
-    box.lookup = previous?.lookup ?? model.series.map(line => {
-      const visible = [];
-      for (const point of line.points) {
-        const x = box.px(point.x);
-        if (!(x >= box.left && x <= box.right)) continue;
-        const y = box.py(point.y);
-        if (y >= box.top && y <= box.bottom) visible.push(point);
-        else if (options.raw && box.validY(point.raw)) {
-          const raw = box.py(point.raw);
-          if (raw >= box.top && raw <= box.bottom) visible.push({ x: point.x, y: point.raw, elapsed: point.elapsed });
+    box.lookup =
+      previous?.lookup ??
+      model.series.map(line => {
+        const visible = [];
+        for (const point of line.points) {
+          const x = box.px(point.x);
+          if (!(x >= box.left && x <= box.right)) continue;
+          const y = box.py(point.y);
+          if (y >= box.top && y <= box.bottom) visible.push(point);
+          else if (options.raw && box.validY(point.raw)) {
+            const raw = box.py(point.raw);
+            if (raw >= box.top && raw <= box.bottom)
+              visible.push({ x: point.x, y: point.raw, elapsed: point.elapsed });
+          }
         }
-      }
-      return visible.sort((a, b) => a.x - b.x);
-    });
+        return visible.sort((a, b) => a.x - b.x);
+      });
   }
   return box;
 }
@@ -253,27 +281,36 @@ function part(parent, name, type = 'div', text) {
   return node;
 }
 
-function legend(area, series, sync) {
-  const legend = part(area, 'chart-legend');
-  for (const line of series) {
-    const key = part(legend, 'chart-key');
-    if (line.lineStyle) key.append(lineSample(line.lineStyle, line.color));
-    else part(key, 'dot', 'i').style.setProperty('--color', line.color);
-    key.title = line.name;
-    key.onpointerenter = () => sync.highlightRuns(line.runIds);
+// Reuse the scroll container and unchanged keys as new points arrive.
+function updateLegend(area, series, previous, sync) {
+  const legend = area.querySelector('.chart-legend') ?? part(area, 'chart-legend');
+  while (legend.childElementCount > series.length) legend.lastElementChild.remove();
+  for (const [i, { name, color, lineStyle, runIds }] of series.entries()) {
+    const key = legend.children[i] ?? part(legend, 'chart-key');
+    key.onpointerenter = () => sync.highlightRuns(runIds);
+    const old = previous[i];
+    if (old && old.name === name && old.color === color && old.lineStyle === lineStyle) continue;
+    key.replaceChildren();
+    if (lineStyle) key.append(lineSample(lineStyle, color));
+    else part(key, 'dot', 'i').style.setProperty('--color', color);
+    key.title = name;
     key.onpointerleave = () => sync.highlightRuns(null);
-    part(key, '', 'span', line.name);
+    part(key, '', 'span', name);
   }
+  if (!series.length) legend.remove();
+  return legend.children;
 }
 
 function nearX(points, target, box) {
-  let lo = 0, hi = points.length;
+  let lo = 0,
+    hi = points.length;
   while (lo < hi) {
     const mid = Math.floor((lo + hi) / 2);
     if (points[mid].x <= target) lo = mid + 1;
     else hi = mid;
   }
-  const left = points[lo - 1], right = points[lo];
+  const left = points[lo - 1],
+    right = points[lo];
   if (!left || !right) return left || right;
   return box.px(target) - box.px(left.x) <= box.px(right.x) - box.px(target) ? left : right;
 }
@@ -287,7 +324,8 @@ function nearest(model, box, target, pointerY) {
       if (p) hits.push({ p, line });
       continue;
     }
-    let nearest, distance = Infinity;
+    let nearest,
+      distance = Infinity;
     for (const p of line.points) {
       if (model.type === 'bar' && p.x !== Math.round(target)) continue;
       const histogram = model.type === 'histogram';
@@ -296,8 +334,10 @@ function nearest(model, box, target, pointerY) {
       if (!(box.left <= x && x <= box.right)) continue;
       const y = box.py(p.y);
       if (!(box.top <= y && y <= box.bottom)) continue;
-      const delta = model.type === 'scatter' && pointerY != null
-        ? Math.hypot(x - cursor, y - pointerY) : Math.abs(x - cursor);
+      const delta =
+        model.type === 'scatter' && pointerY != null
+          ? Math.hypot(x - cursor, y - pointerY)
+          : Math.abs(x - cursor);
       if (delta < distance) {
         distance = delta;
         nearest = p;
@@ -325,22 +365,22 @@ function showTip(tip, guide, model, options, box, target, pointerY, focus, detai
     for (const [i, { p, line }] of hits.entries()) {
       const dot = guide.children[i] || part(guide, 'chart-point');
       dot.style.setProperty('--color', line.color);
-      dot.style.left = (box.px(p.x) - x - 1) + 'px';
-      dot.style.top = (box.py(p.y) - box.top) + 'px';
+      dot.style.left = box.px(p.x) - x - 1 + 'px';
+      dot.style.top = box.py(p.y) - box.top + 'px';
     }
   }
   if (details) showReadout(tip, hits, model, options, box, target, pointerY, focus);
 }
 
 function showReadout(tip, hits, model, options, box, target, pointerY, focus) {
-  if (options.tooltipOrder === 'desc') hits.sort((a,b) => b.p.y - a.p.y);
-  if (options.tooltipOrder === 'asc') hits.sort((a,b) => a.p.y - b.p.y);
-  if (focus) hits.sort((a,b) => Number(focus.has(b.line)) - Number(focus.has(a.line)));
+  if (options.tooltipOrder === 'desc') hits.sort((a, b) => b.p.y - a.p.y);
+  if (options.tooltipOrder === 'asc') hits.sort((a, b) => a.p.y - b.p.y);
+  if (focus) hits.sort((a, b) => Number(focus.has(b.line)) - Number(focus.has(a.line)));
   const { p } = hits[0];
   const histogram = model.type === 'histogram';
-  const common = hits.every(hit => histogram
-    ? hit.p.x0 === p.x0 && hit.p.x1 === p.x1 : hit.p.x === p.x);
-  const label = point => histogram ? box.formatX(point.x0) + ' – ' + box.formatX(point.x1) : box.formatX(point.x);
+  const common = hits.every(hit => (histogram ? hit.p.x0 === p.x0 && hit.p.x1 === p.x1 : hit.p.x === p.x));
+  const label = point =>
+    histogram ? box.formatX(point.x0) + ' – ' + box.formatX(point.x1) : box.formatX(point.x);
   const title = common ? label(p) : box.formatX(target);
   const raw = options.raw && hits.some(({ p }) => Number.isFinite(p.raw) && p.raw !== p.y);
   const elapsed = model.xKind !== 'time' && hits.some(({ p }) => Number.isFinite(p.elapsed));
@@ -380,14 +420,17 @@ function showReadout(tip, hits, model, options, box, target, pointerY, focus) {
 function positionReadout(tip, toolbar, box, pointerX, pointerY) {
   const area = tip.parentElement.getBoundingClientRect();
   const header = toolbar?.getBoundingClientRect().bottom ?? 0;
-  const top = area.top + box.top, bottom = area.top + box.bottom;
+  const top = area.top + box.top,
+    bottom = area.top + box.bottom;
   if (bottom <= header || top >= innerHeight) {
     tip.hidden = true;
     return;
   }
   const { width, height } = tip.getBoundingClientRect();
-  const x = area.left + pointerX, y = area.top + pointerY;
-  const above = top - height - 6, below = bottom + 6;
+  const x = area.left + pointerX,
+    y = area.top + pointerY;
+  const above = top - height - 6,
+    below = bottom + 6;
   // Don't send the readout to the far edge of a tall or expanded panel.
   const fitsAbove = above >= header + 4 && y - top <= 220;
   const fitsBelow = below + height <= innerHeight - 4 && bottom - y <= 220;
@@ -420,25 +463,29 @@ export function plot(canvas, model, options, onZoom, sync) {
   const tip = canvas.nextElementSibling;
   const guide = part(area, 'chart-guide');
   const rect = part(area, 'chart-selection');
-  let keys, pendingModel;
+  let keys = options.legend ? updateLegend(area, model.series, [], sync) : [];
+  let pendingModel;
   function setModel(next) {
+    if (options.legend) keys = updateLegend(area, next.series, model.series, sync);
     model = next;
-    area.querySelector('.chart-legend')?.remove();
-    if (options.legend && model.series.length) legend(area, model.series, sync);
-    keys = area.querySelectorAll('.chart-key');
   }
-  setModel(model);
   const lockable = model.type === 'line';
-  if (lockable) canvas.setAttribute('aria-description', t('Click to lock the cursor. Click again or press Esc to release.'));
-  let box, start, focus;
+  if (lockable)
+    canvas.setAttribute(
+      'aria-description',
+      t('Click to lock the cursor. Click again or press Esc to release.'),
+    );
+  let box, start, focus, linkedValue;
   function paint(highlightOnly = false) {
     const ids = sync.highlighted;
     const matches = ids && model.series.filter(line => line.runIds.some(id => ids.has(id)));
     if (highlightOnly && !matches?.length && !focus) return;
     focus = matches?.length ? new Set(matches) : null;
-    keys.forEach((key, i) => key.classList.toggle('faded', !!focus && !focus.has(model.series[i])));
+    for (let i = 0; i < keys.length; i++)
+      keys[i].classList.toggle('faded', !!focus && !focus.has(model.series[i]));
     box = render(canvas, model, options, focus, highlightOnly ? box : null);
-    receive(null);
+    if (hoverPoint && !start && sync.lockedValue == null) showHover();
+    else receive(linkedValue);
   }
   sync.emphasize = () => paint(true);
   tip.hidden = guide.hidden = rect.hidden = true;
@@ -450,14 +497,24 @@ export function plot(canvas, model, options, onZoom, sync) {
     };
   }
   let hoverFrame, hoverPoint;
-  function hover() {
-    hoverFrame = null;
-    if (!canvas.isConnected || !box || start || sync.lockedValue != null) return;
+  function showHover() {
+    if (
+      !box ||
+      hoverPoint.x < box.left ||
+      hoverPoint.x > box.right ||
+      hoverPoint.y < box.top ||
+      hoverPoint.y > box.bottom
+    ) {
+      tip.hidden = guide.hidden = true;
+      sync.publish(null);
+      return;
+    }
     const value = box.xValue(hoverPoint.x);
     showTip(tip, guide, model, options, box, value, hoverPoint.y, focus, true);
     sync.publish(value);
   }
   function cancelHover() {
+    hoverPoint = null;
     if (hoverFrame == null) return;
     cancelAnimationFrame(hoverFrame);
     hoverFrame = null;
@@ -474,6 +531,7 @@ export function plot(canvas, model, options, onZoom, sync) {
     sync.publish(null);
   }
   function receive(value) {
+    linkedValue = value;
     const fixed = sync.lockedValue;
     guide.classList.toggle('locked', fixed != null);
     tip.classList.toggle('locked', fixed != null);
@@ -483,7 +541,8 @@ export function plot(canvas, model, options, onZoom, sync) {
   sync.subscribe(receive);
   sync.onScroll = () => {
     cancelHover();
-    if (!guide.hidden && (sync.ownsLock || sync.lockedValue == null)) receive(null);
+    if (guide.hidden && linkedValue == null && !sync.ownsLock) return;
+    if (sync.ownsLock || sync.lockedValue == null) receive(null);
   };
   canvas.onpointerdown = event => {
     if (event.button !== 0 || !box) return;
@@ -507,7 +566,10 @@ export function plot(canvas, model, options, onZoom, sync) {
     if (sync.lockedValue != null) return;
     if (end.x !== event.offsetX || end.y !== event.offsetY) return clear();
     hoverPoint = end;
-    hoverFrame ??= requestAnimationFrame(hover);
+    hoverFrame ??= requestAnimationFrame(() => {
+      hoverFrame = null;
+      if (canvas.isConnected && !start && sync.lockedValue == null) showHover();
+    });
   };
   canvas.onpointerup = event => {
     if (!start) return;

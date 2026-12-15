@@ -1,8 +1,9 @@
-import { bindLabels, t } from './i18n.js';
-import { scaleName, validLimit } from './chart-axis.js';
-import { axisPicker, dismissMenu, icon, navigateMenu, smoothingStrength } from './ui.js';
-import { validateSpec } from './series.js';
-import { namesOf } from './workspace.js';
+import { bindLabels, t } from '../i18n.js';
+import { scaleName, validLimit } from '../charts/axis.js';
+import { axisPicker, smoothingStrength } from './controls.js';
+import { dismissMenu, icon, navigateMenu } from '../ui.js';
+import { validateSpec } from '../charts/series.js';
+import { namesOf } from '../workspace.js';
 
 const chartTypes = [
   ['line', 'Line', 'M3 4v16h18 M6 15l5-7 4 4 6-9'],
@@ -13,8 +14,12 @@ const chartTypes = [
 
 function scale(axis) {
   return `<div class="pe-segments pe-scale" role="radiogroup" aria-label="${axis} scale">
-    ${['Linear', 'Log', 'Sqrt', 'Symlog'].map(name =>
-      `<label><input type="radio" name="${axis.toLowerCase()}Scale" value="${name.toLowerCase()}">${name}</label>`).join('')}
+    ${['Linear', 'Log', 'Sqrt', 'Symlog']
+      .map(
+        name =>
+          `<label><input type="radio" name="${axis.toLowerCase()}Scale" value="${name.toLowerCase()}">${name}</label>`,
+      )
+      .join('')}
   </div>`;
 }
 
@@ -36,14 +41,18 @@ const markup = `
   </div>
   <div class="pe-fields">
     <div class="pe-segments pe-types" role="radiogroup" aria-label="Chart type">
-      ${chartTypes.map(([value, name, path]) => `
+      ${chartTypes
+        .map(
+          ([value, name, path]) => `
         <label>
           <input type="radio" name="type" value="${value}">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
             <path d="${path}"/>
           </svg>
           ${name}
-        </label>`).join('')}
+        </label>`,
+        )
+        .join('')}
     </div>
     <div class="pe-pair">
       <label>Panel title<input name="title" placeholder="Auto" autofocus></label>
@@ -231,7 +240,8 @@ function readOptions(form, selected, spec) {
     if (!key || key === 'histogram' || (field.type === 'radio' && !field.checked)) continue;
     if (field.type === 'select-one' && spec[key] != null && field.value === String(spec[key])) continue;
     if (field.type === 'checkbox') next[key] = field.checked;
-    else if (field.type === 'number' || key === 'histStep') next[key] = field.value === '' ? null : Number(field.value);
+    else if (field.type === 'number' || key === 'histStep')
+      next[key] = field.value === '' ? null : Number(field.value);
     else next[key] = field.type === 'text' ? field.value.trim() : field.value;
   }
   if (next.type === 'histogram') {
@@ -251,7 +261,8 @@ function readOptions(form, selected, spec) {
   }
   if (next.type !== 'line') next.smoothing = 'none';
   for (const axis of ['x', 'y']) {
-    const low = next[axis + 'Min'], high = next[axis + 'Max'];
+    const low = next[axis + 'Min'],
+      high = next[axis + 'Max'];
     const name = axis.toUpperCase();
     const scale = next[axis + 'Scale'];
     const badMin = low != null && !validLimit(scale, low);
@@ -260,8 +271,11 @@ function readOptions(form, selected, spec) {
       form.querySelector('.pe-limits').open = true;
       form.elements[axis + (badMax && !badMin ? 'Max' : 'Min')].focus();
       if (!badMin && !badMax) throw new Error(t('{0} minimum must be below maximum.', name));
-      throw new Error(scale === 'log' ? t('Log {0} limits must be positive.', name)
-        : t('Sqrt {0} needs a nonnegative minimum and a positive maximum.', name));
+      throw new Error(
+        scale === 'log'
+          ? t('Log {0} limits must be positive.', name)
+          : t('Sqrt {0} needs a nonnegative minimum and a positive maximum.', name),
+      );
     }
   }
   validateSpec(next);
@@ -280,17 +294,26 @@ export function editPanel({ spec, runs, sections, onSave, creating = false }) {
   const metrics = namesOf(runs, 'metrics');
   const histograms = namesOf(runs, 'histograms');
   const configs = namesOf(runs, 'config');
-  const numeric = configs.filter(key => runs.some(r => {
-    const value = r.config?.[key];
-    return value !== '' && value != null && Number.isFinite(Number(value));
-  })).map(key => 'config:' + key);
+  const numeric = configs
+    .filter(key =>
+      runs.some(r => {
+        const value = r.config?.[key];
+        return value !== '' && value != null && Number.isFinite(Number(value));
+      }),
+    )
+    .map(key => 'config:' + key);
 
   if (creating) {
     dialog.querySelector('h2').textContent = t('New panel');
     dialog.querySelector('[type=submit]').textContent = t('Create panel');
   }
   options(dialog.querySelector('datalist'), sections);
-  if (configs.length) options(fields.groupBy, configs.map(key => 'config:' + key), t('Configuration'));
+  if (configs.length)
+    options(
+      fields.groupBy,
+      configs.map(key => 'config:' + key),
+      t('Configuration'),
+    );
   const isHistogram = spec.type === 'histogram';
   const originalHistogram = isHistogram ? spec.ys[0] : null;
   if (originalHistogram && !histograms.includes(originalHistogram)) histograms.push(originalHistogram);
@@ -302,7 +325,8 @@ export function editPanel({ spec, runs, sections, onSave, creating = false }) {
     else {
       field.value = value;
       // Preserve saved choices from older views or temporarily absent log fields.
-      if (field.type === 'select-one' && field.selectedIndex < 0) field.add(new Option(value, value, false, true));
+      if (field.type === 'select-one' && field.selectedIndex < 0)
+        field.add(new Option(value, value, false, true));
     }
   }
   fields.type.value = spec.type || 'line';
@@ -321,7 +345,10 @@ export function editPanel({ spec, runs, sections, onSave, creating = false }) {
     const saved = key === originalHistogram ? spec.histStep : null;
     if (saved != null) steps.add(saved);
     fields.histStep.replaceChildren(new Option(t('Latest'), ''));
-    options(fields.histStep, [...steps].sort((a, b) => b - a));
+    options(
+      fields.histStep,
+      [...steps].sort((a, b) => b - a),
+    );
     fields.histStep.value = saved ?? '';
   };
   fields.histogram.onchange();
@@ -342,7 +369,9 @@ export function editPanel({ spec, runs, sections, onSave, creating = false }) {
   const limits = dialog.querySelector('.pe-limits small');
   function summarize() {
     const type = fields.type.value;
-    expressions.textContent = [type !== 'bar' && fields.xExpr.value, fields.yExpr.value].filter(Boolean).join(' · ');
+    expressions.textContent = [type !== 'bar' && fields.xExpr.value, fields.yExpr.value]
+      .filter(Boolean)
+      .join(' · ');
     const group = fields.groupBy.value && fields.groupBy.selectedOptions[0].text;
     const method = fields.smoothing.value === 'twema' ? 'TWEMA' : fields.smoothing.selectedOptions[0].text;
     const smooth = !strength.disabled && method + ' ' + fields.factor.value;
@@ -354,7 +383,8 @@ export function editPanel({ spec, runs, sections, onSave, creating = false }) {
     for (const item of dialog.querySelectorAll('[data-types]')) {
       item.hidden = !item.dataset.types.split(' ').includes(type);
     }
-    dialog.querySelector('.pe-style summary span').textContent = type === 'line' ? t('Grouping & smoothing') : t('Grouping');
+    dialog.querySelector('.pe-style summary span').textContent =
+      type === 'line' ? t('Grouping & smoothing') : t('Grouping');
     fields.x.disabled = type === 'histogram' || type === 'bar';
     dialog.querySelector('#pe-find').disabled = type === 'histogram';
     fields.aggregate.disabled = !fields.groupBy.value;
@@ -376,10 +406,14 @@ export function editPanel({ spec, runs, sections, onSave, creating = false }) {
       else summarize();
     };
   }
-  form.addEventListener('invalid', event => {
-    const details = event.target.closest('details');
-    if (details) details.open = true;
-  }, true);
+  form.addEventListener(
+    'invalid',
+    event => {
+      const details = event.target.closest('details');
+      if (details) details.open = true;
+    },
+    true,
+  );
   for (const button of dialog.querySelectorAll('[data-close]')) button.onclick = () => dialog.close();
   form.onsubmit = event => {
     event.preventDefault();

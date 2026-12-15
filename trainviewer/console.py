@@ -1,4 +1,5 @@
 """Search captured console output without sending the whole transcript to the browser."""
+
 import re
 import zlib
 from collections import deque
@@ -36,7 +37,11 @@ class Console:
 
     def lines(self, path, wandb):
         if self.blocks or self.tail or self.pending:
-            blocks, tail, pending = self.blocks.copy(), self.tail.decode(), list(self.pending.items())
+            blocks, tail, pending = (
+                self.blocks.copy(),
+                self.tail.decode(),
+                list(self.pending.items()),
+            )
             for block in blocks:
                 for row in zlib.decompress(block).decode().split("\n")[:-1]:
                     yield row.split(" ", 1)
@@ -75,5 +80,5 @@ class Console:
             start = max(0, count - size)
         elif start == 0 and count > size and count % size:
             # Pages are anchored to the newest line, so only the oldest can be short.
-            rows = list(rows)[:count % size]
+            rows = list(rows)[: count % size]
         return {"lines": list(rows), "total": count, "size": size, "start": start}

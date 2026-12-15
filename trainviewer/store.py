@@ -1,4 +1,5 @@
 """Incremental read-only index. TensorBoard shards in one directory form one run."""
+
 import json
 import math
 import os
@@ -50,7 +51,7 @@ class Series:
             old = self._points
             self._points = [old[0]]
             for i in range(1, len(old), 4):
-                self._points.extend(self.extremes(old[i:i + 4]))
+                self._points.extend(self.extremes(old[i : i + 4]))
             self.width *= 2
         self._tail.append(point)
         if len(self._tail) > 3:
@@ -64,7 +65,11 @@ def discover(roots):
             files.add(root)
             continue
         for base, dirs, names in os.walk(root):
-            dirs[:] = [d for d in dirs if d not in (".git", ".venv", "node_modules", "__pycache__")]
+            dirs[:] = [
+                d
+                for d in dirs
+                if d not in (".git", ".venv", "node_modules", "__pycache__")
+            ]
             for name in names:
                 if name.endswith(".wandb") or "tfevents." in name:
                     path = Path(base) / name
@@ -101,7 +106,12 @@ class Timeline:
         self.count += 1
 
 
-_MEDIA_DIR = {"image": "images", "video": "videos", "audio": "audio", "pointcloud": "object3D"}
+_MEDIA_DIR = {
+    "image": "images",
+    "video": "videos",
+    "audio": "audio",
+    "pointcloud": "object3D",
+}
 
 
 def media_mime(data, kind):
@@ -160,7 +170,7 @@ class Run:
         self.path = path
         self.wandb = wandb
         self.label = label
-        self.name = path.stem if wandb else (path.name if label == '.' else label)
+        self.name = path.stem if wandb else (path.name if label == "." else label)
         self.group = ""
         self.tags = []
         self.host = ""
@@ -213,7 +223,9 @@ class Run:
         if len(counts) > 512:
             stride = math.ceil(len(counts) / 512)
             edges = edges[:-1:stride] + [edges[-1]]
-            counts = [sum(counts[i:i + stride]) for i in range(0, len(counts), stride)]
+            counts = [
+                sum(counts[i : i + stride]) for i in range(0, len(counts), stride)
+            ]
         if tag not in self.histograms:
             self.histograms[tag] = Timeline(256)
         self.histograms[tag].add({"step": step, "edges": edges, "counts": counts})
@@ -248,7 +260,9 @@ class Run:
 
     def media_data(self, tag, index, step=None):
         items = self.media[tag].items
-        if step is not None and (not -len(items) <= index < len(items) or items[index][0] != step):
+        if step is not None and (
+            not -len(items) <= index < len(items) or items[index][0] != step
+        ):
             index = next((i for i, entry in enumerate(items) if entry[0] == step), None)
             if index is None:
                 raise KeyError(step)
@@ -256,7 +270,11 @@ class Run:
         if isinstance(source, Path):
             # Check at request time too, in case a media file has been replaced.
             root = self.path.parent / "files" / "media"
-            if source.resolve(strict=True) != source or not source.is_relative_to(root) or not source.is_file():
+            if (
+                source.resolve(strict=True) != source
+                or not source.is_relative_to(root)
+                or not source.is_file()
+            ):
                 raise ValueError("Invalid media path")
             data = source.read_bytes()
         else:
@@ -271,9 +289,15 @@ class Run:
                 if not data.lstrip().startswith((b"[", b"{")):
                     raise ValueError("Invalid point cloud")
             else:
-                data = json.dumps(point_cloud(data, source.tensor_index), allow_nan=False).encode()
+                data = json.dumps(
+                    point_cloud(data, source.tensor_index), allow_nan=False
+                ).encode()
             return data, "application/json"
         return data, media_mime(data, kind)
+
+    def _records(self, stream, end):
+        read = wandb_records if self.wandb else tensorboard_records
+        return read(stream, end)
 
     def _decode(self, payload, path, pos):
         try:
@@ -281,18 +305,26 @@ class Run:
                 read_wandb(payload, self)
             else:
                 read_event(payload, self, path, pos + 12)
-        except (DecodeError, ValueError, OverflowError, TypeError, AttributeError, RecursionError, struct.error) as error:
+        except (
+            DecodeError,
+            ValueError,
+            OverflowError,
+            TypeError,
+            AttributeError,
+            RecursionError,
+            struct.error,
+        ) as error:
             # Framing succeeded. Retrying this payload would duplicate values
             # decoded before the error and permanently hide later records.
             self.decode_error = f"{path.name} at byte {pos}: {error}"
 
     def update(self, files):
-        records = wandb_records if self.wandb else tensorboard_records
         stats = {path: path.stat() for path in files}
         # Only the last indexed shard can grow without reordering later samples.
         seen = list(self.cursors)
-        if seen != files[:len(seen)] or any(
-            stats[p].st_ino != ino or stats[p].st_size < size
+        if seen != files[: len(seen)] or any(
+            stats[p].st_ino != ino
+            or stats[p].st_size < size
             or (stats[p].st_size > size and p != seen[-1])
             or (stats[p].st_size == size and stats[p].st_mtime_ns != mtime)
             for p, (ino, size, mtime, _) in self.cursors.items()
@@ -305,7 +337,9 @@ class Run:
                 continue
             changed = True
             if not self.wandb and not self.host:
-                match = re.search(r"tfevents\.\d+\.([^/]+?)(?:\.\d+\.\d+(?:\.|$)|$)", path.name)
+                match = re.search(
+                    r"tfevents\.\d+\.([^/]+?)(?:\.\d+\.\d+(?:\.|$)|$)", path.name
+                )
                 if match:
                     self.host = match.group(1)
             pos = old[3] if old else 0
@@ -313,8 +347,12 @@ class Run:
             with path.open("rb", buffering=256 * 1024) as stream:
                 stream.seek(pos)
                 try:
-                    for payload in records(stream, size):
-                        if not self.block or self.block.path != path or self.block.count == 256:
+                    for payload in self._records(stream, size):
+                        if (
+                            not self.block
+                            or self.block.path != path
+                            or self.block.count == 256
+                        ):
                             self.block = Block(path, pos, self.next_step)
                             self.blocks.append(self.block)
                         self._decode(payload, path, pos)
@@ -343,12 +381,15 @@ class Run:
             if block.overlaps(axis, low, high):
                 selected.update((i - 1, i, i + 1))
         detail = Detail(self, keys)
-        records = wandb_records if self.wandb else tensorboard_records
         spans = []
         for i, block in enumerate(blocks):
             if i not in selected:
                 continue
-            if spans and spans[-1][0].path == block.path and spans[-1][1] == block.start:
+            if (
+                spans
+                and spans[-1][0].path == block.path
+                and spans[-1][1] == block.start
+            ):
                 spans[-1] = (spans[-1][0], block.end)
             else:
                 spans.append((block, block.end))
@@ -359,28 +400,48 @@ class Run:
             pos = block.start
             with block.path.open("rb") as stream:
                 stream.seek(pos)
-                for payload in records(stream, end):
+                for payload in self._records(stream, end):
                     detail._decode(payload, block.path, pos)
                     pos = stream.tell()
-        return {"metrics": {key: series.points for key, series in detail.metrics.items()},
-                "sampled": [key for key, series in detail.metrics.items() if series.width > 2]}
+        return detail._metric_data()
+
+    def _metric_data(self):
+        return {
+            "metrics": {key: series.points for key, series in self.metrics.items()},
+            "sampled": [
+                key for key, series in self.metrics.items() if series.width > 2
+            ],
+        }
 
     def describe(self):
         duration = self.runtime
         if duration is None and self.start is not None:
             duration = self.end - self.start
         return {
-            "id": self.label, "name": self.name, "format": "W&B" if self.wandb else "TensorBoard",
-            "group": self.group, "tags": self.tags, "host": self.host, "state": self.state,
-            "project": self.project, "jobType": self.job_type, "duration": duration if finite(duration) else None,
-            "axes": self.axes, "environment": self.environment,
-            "config": self.config, "start": self.start, "error": self.error,
-            "metrics": {key: series.points for key, series in self.metrics.items()},
-            "sampled": [key for key, series in self.metrics.items() if series.width > 2],
+            "id": self.label,
+            "name": self.name,
+            "format": "W&B" if self.wandb else "TensorBoard",
+            "group": self.group,
+            "tags": self.tags,
+            "host": self.host,
+            "state": self.state,
+            "project": self.project,
+            "jobType": self.job_type,
+            "duration": duration if finite(duration) else None,
+            "axes": self.axes,
+            "environment": self.environment,
+            "config": self.config,
+            "start": self.start,
+            "error": self.error,
+            **self._metric_data(),
             "images": {tag: pair[0] for tag, pair in self.images.items()},
-            "media": {tag: [{"step": step, "kind": kind} for step, kind, _ in history.items]
-                      for tag, history in self.media.items()},
-            "histograms": {tag: history.items for tag, history in self.histograms.items()},
+            "media": {
+                tag: [{"step": step, "kind": kind} for step, kind, _ in history.items]
+                for tag, history in self.media.items()
+            },
+            "histograms": {
+                tag: history.items for tag, history in self.histograms.items()
+            },
         }
 
 
@@ -400,7 +461,9 @@ class Detail(Run):
 class Store:
     def __init__(self, roots):
         self.roots = [p.resolve() for p in roots]
-        self.base = Path(os.path.commonpath([p.parent if p.is_file() else p for p in self.roots]))
+        self.base = Path(
+            os.path.commonpath([p.parent if p.is_file() else p for p in self.roots])
+        )
         self.runs = {}
 
     def refresh(self):

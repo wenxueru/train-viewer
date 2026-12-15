@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { axes, elapsedLabel } from '../trainviewer/web/chart-axis.js';
+import { axes, elapsedLabel } from '../trainviewer/web/charts/axis.js';
 
 test('elapsed time distinguishes missing timestamps from the start of a run', () => {
   const start = 1700000000;

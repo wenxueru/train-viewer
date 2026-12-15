@@ -1,5 +1,5 @@
-export const light = ['#3966eb','#e87b32','#0d9f87','#9555db','#d54d87','#65882a','#437a99'];
-const dark = ['#739cff','#ffa45f','#3ed4b6','#c291ff','#ff7eb3','#b6d075','#7dc0dc'];
+export const light = ['#3966eb', '#e87b32', '#0d9f87', '#9555db', '#d54d87', '#65882a', '#437a99'];
+const dark = ['#739cff', '#ffa45f', '#3ed4b6', '#c291ff', '#ff7eb3', '#b6d075', '#7dc0dc'];
 
 export const patterns = {
   solid: { label: 'Solid', dash: [] },

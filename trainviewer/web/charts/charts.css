@@ -1,4 +1,6 @@
-.plot:has(.chart-legend) canvas { height: calc(100% - 26px) }
+.plot:has(.chart-legend) canvas {
+  height: calc(100% - 26px);
+}
 .chart-legend {
   display: flex;
   align-items: center;
@@ -27,17 +29,31 @@
   text-overflow: ellipsis;
   overflow: hidden;
 }
-.line-sample { width: 27px; height: 12px; flex: none }
-.chart-guide, .chart-selection, .chart-point {
+.line-sample {
+  width: 27px;
+  height: 12px;
+  flex: none;
+}
+.chart-guide,
+.chart-selection,
+.chart-point {
   position: absolute;
   pointer-events: none;
   left: 0;
   top: 0;
 }
-.chart-key.faded { opacity: .3 }
-.chart-guide { border-left: 1px dashed var(--sub) }
-.chart-guide.locked { border-left: 1px solid var(--brand) }
-.plot .tip.locked { border-color: var(--brand) }
+.chart-key.faded {
+  opacity: 0.3;
+}
+.chart-guide {
+  border-left: 1px dashed var(--sub);
+}
+.chart-guide.locked {
+  border-left: 1px solid var(--brand);
+}
+.plot .tip.locked {
+  border-color: var(--brand);
+}
 .chart-selection {
   background: color-mix(in srgb, var(--brand) 16%, transparent);
   border: 1.5px solid var(--brand);
@@ -70,10 +86,24 @@
   color: var(--sub);
   white-space: nowrap;
 }
-.plot .tiprow .name { font-size: 11.5px }
-.tiprow { gap: 4px; margin-top: 1px; color: var(--label) }
-.tiprow strong { margin-left: auto; padding-left: 8px; font-weight: 570; color: var(--ink) }
-.plot .tiprow strong small { color: var(--sub); font-size: 11px }
+.plot .tiprow .name {
+  font-size: 11.5px;
+}
+.tiprow {
+  gap: 4px;
+  margin-top: 1px;
+  color: var(--label);
+}
+.tiprow strong {
+  margin-left: auto;
+  padding-left: 8px;
+  font-weight: 570;
+  color: var(--ink);
+}
+.plot .tiprow strong small {
+  color: var(--sub);
+  font-size: 11px;
+}
 .tip-axis {
   display: inline-block;
   max-width: max(90px, 45%);
@@ -88,13 +118,43 @@
   align-items: center;
   gap: 0 4px;
 }
-.with-elapsed .tip-title { grid-column: 1 / -2 }
-.with-elapsed .tip-title, .with-elapsed strong { overflow: hidden; text-overflow: ellipsis }
-.with-elapsed .tiprow { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid }
-.with-elapsed > small { grid-column: 1 / -1 }
-.with-elapsed .elapsed { padding-left: 6px; color: var(--sub); text-align: right; font-size: 11px }
-.plot .tip.stacked { grid-template-columns: max-content minmax(0, 1fr) max-content }
-.stacked .tip-title { font-size: 11px }
-.stacked .tiprow { line-height: 16px; row-gap: 0 }
-.stacked .tiprow strong { grid-area: 2 / 2 / 3 / -1; margin: 0; padding: 0 }
-.stacked .line-sample { width: 18px }
+.with-elapsed .tip-title {
+  grid-column: 1 / -2;
+}
+.with-elapsed .tip-title,
+.with-elapsed strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.with-elapsed .tiprow {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+.with-elapsed > small {
+  grid-column: 1 / -1;
+}
+.with-elapsed .elapsed {
+  padding-left: 6px;
+  color: var(--sub);
+  text-align: right;
+  font-size: 11px;
+}
+.plot .tip.stacked {
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+}
+.stacked .tip-title {
+  font-size: 11px;
+}
+.stacked .tiprow {
+  line-height: 16px;
+  row-gap: 0;
+}
+.stacked .tiprow strong {
+  grid-area: 2 / 2 / 3 / -1;
+  margin: 0;
+  padding: 0;
+}
+.stacked .line-sample {
+  width: 18px;
+}
