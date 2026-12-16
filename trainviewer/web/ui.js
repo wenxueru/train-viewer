@@ -23,6 +23,7 @@ const icons = {
   sliders: 'M3 7h4m6 0h8M3 17h8m6 0h4M13 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0M17 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
   reset: 'M4 10a8 8 0 1 1 1 7 M4 4v6h6',
   terminal: 'M4 5l7 7-7 7M12 19h8',
+  sample: 'M3 15l5-6 5 6 8-9 M3 20h.1M8 20h.1M13 20h.1M21 20h.1',
   chart: 'M3 3v17h18 M7 14l4-5 4 3 6-8',
   table: 'M3 4h18v16H3zM3 10h18M3 15h18M10 4v16',
   image: 'M3 4h18v16H3zM3 17l5-5 3 3 4-5 6 7 M8 7a1 1 0 1 0 .01 0',

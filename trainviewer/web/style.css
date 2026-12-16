@@ -791,24 +791,43 @@ dialog .plot {
   padding-inline: 6px;
   text-overflow: ellipsis;
 }
+.metric-branch {
+  margin-top: 12px;
+}
 .section-header {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 16px;
+  gap: 5px;
+  min-width: 0;
+}
+.section-header::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  margin-left: 6px;
+  background: var(--border);
 }
 .section-header .title {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 650;
+}
+.section-header .icon {
+  height: 26px;
+  width: 26px;
+  color: var(--sub);
+}
+.section-header .icon:hover {
+  color: var(--brand);
+  background: var(--tint);
 }
 .section-header + .grid {
   margin-top: 8px;
 }
-.section-children .section-header {
-  margin: 4px 0 0 min(40%, calc(var(--depth) * 23px));
+.section-children .metric-branch {
+  margin-top: 4px;
 }
-.section-children .group:not(:hover) {
-  color: var(--label);
+.section-children .section-header {
+  margin-left: min(40%, calc(var(--depth) * 23px));
 }
 .section-children .group .title {
   font-size: 14px;
@@ -824,9 +843,45 @@ dialog .plot {
 .section-children .metric-branch:has(.grid) + .metric-branch {
   margin-top: 16px;
 }
-.section-header .icon {
-  height: 26px;
-  width: 29px;
+/* Share one row along the first path. Each section keeps its own toggle and drop target. */
+@container (min-width: 620px) {
+  .metric-branch {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .section-children,
+  .section-children > .metric-branch:first-child {
+    display: contents;
+  }
+  .metric-branch > .grid,
+  .section-children > .metric-branch {
+    min-width: 0;
+    width: 100%;
+  }
+  .section-header,
+  .section-children .section-header {
+    margin-left: 0;
+    flex: 1 1 auto;
+  }
+  .section-header:has(+ .section-children) {
+    flex-grow: 0;
+  }
+  .section-header:has(+ .section-children)::after {
+    content: '/';
+    height: auto;
+    background: none;
+    color: var(--sub);
+    margin: 0 10px 0 4px;
+  }
+  .section-header[data-parent]::before {
+    content: attr(data-parent) ' /';
+    color: var(--sub);
+    margin-right: 4px;
+    max-width: 35%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
 }
 .metric-card {
   position: relative;
@@ -854,11 +909,12 @@ dialog .plot {
   grid-column: 1/-1;
 }
 .metric-card .cardtop {
-  gap: 5px;
+  container-type: inline-size;
+  gap: 3px;
   padding: 11px 12px 8px;
 }
 .metric-card .cardtop .title {
-  margin-right: 6px;
+  margin-right: 3px;
   font-weight: 630;
 }
 .metric-card .cardtop .icon {
@@ -866,24 +922,100 @@ dialog .plot {
   height: 26px;
 }
 .handle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  margin: -3px 0 -3px -6px;
+  padding-left: 6px;
   cursor: grab;
-  color: var(--sub);
-  opacity: 0.48;
-  padding: 4px 2px 4px 0;
+  touch-action: none;
+  user-select: none;
+}
+.split-title {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.split-title > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.split-title > span:last-child {
+  flex-shrink: 0;
+  max-width: calc(100% - 1.5em);
+}
+.cardtop .detail-badge svg {
+  display: none;
+}
+@container (max-width: 340px) {
+  .detail-badge {
+    padding: 2px 3px;
+    border-radius: 4px;
+  }
+  .cardtop .detail-badge svg {
+    display: block;
+    width: 14px;
+    height: 14px;
+  }
+  .detail-badge span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .handle .title {
+    font-size: 13px;
+  }
 }
 .handle svg {
-  pointer-events: none;
+  color: var(--sub);
+  opacity: 0.65;
   stroke-width: 3;
 }
-.handle:hover {
+.handle:hover svg {
+  color: var(--brand);
   opacity: 1;
+}
+.handle:active {
+  cursor: grabbing;
 }
 .moving {
   opacity: 0.55;
 }
-.drop-target {
+.panel-drag-hint {
+  max-width: min(280px, 85vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-insert='section'] {
   outline: 2px solid var(--brand);
-  border-radius: 10px;
+  outline-offset: 2px;
+  border-radius: 6px;
+  background: var(--tint);
+}
+.metric-card[data-insert]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 0 solid var(--brand);
+  border-radius: inherit;
+  pointer-events: none;
+}
+.metric-card[data-insert='left']::after {
+  border-left-width: 4px;
+}
+.metric-card[data-insert='right']::after {
+  border-right-width: 4px;
+}
+.metric-card[data-insert='top']::after {
+  border-top-width: 4px;
+}
+.metric-card[data-insert='bottom']::after {
+  border-bottom-width: 4px;
 }
 .size-grip {
   cursor: nwse-resize;

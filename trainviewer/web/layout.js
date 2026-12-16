@@ -5,13 +5,118 @@ import { resetPanelGrid } from './workspace.js';
 const minWidth = 278;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
-function onResizeStart(grip, start) {
+function onDragStart(grip, start) {
   grip.onpointerdown = event => {
     if (event.button !== 0 || !event.isPrimary) return;
     event.preventDefault();
     grip.setPointerCapture(event.pointerId);
     start(event);
   };
+}
+
+function panelTarget(source, x, y) {
+  const hit = document.elementFromPoint(x, y);
+  const section = hit?.closest('[data-panel-section]');
+  if (section) {
+    if (section.parentElement === source.closest('.metric-branch')) return;
+    return { node: section, edge: 'section' };
+  }
+  let card = hit?.closest('.metric-card');
+  if (hit?.matches('.grid')) {
+    // Include the gaps between cards and the free space at the end of the last row.
+    const gap = parseFloat(getComputedStyle(hit).gap);
+    card =
+      document.elementFromPoint(x - gap, y)?.closest('.metric-card') ??
+      document.elementFromPoint(x, y - gap)?.closest('.metric-card');
+    if (card?.parentElement !== hit) {
+      const last = hit.lastElementChild;
+      if (last?.hasAttribute('data-panel-section')) return { node: last, edge: 'section' };
+      if (last && last !== source && y >= last.getBoundingClientRect().top)
+        return { node: last, edge: 'right' };
+      return;
+    }
+  }
+  if (!card || card === source) return;
+  const box = card.getBoundingClientRect();
+  const vertical = card.offsetWidth === card.parentElement.clientWidth;
+  const position = vertical ? (y - box.top) / box.height : (x - box.left) / box.width;
+  // Near the center, move past the target in the direction of travel.
+  const after =
+    Math.abs(position - 0.5) < 0.1
+      ? source.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING
+      : position > 0.5;
+  const edge = vertical ? (after ? 'bottom' : 'top') : after ? 'right' : 'left';
+  return { node: card, edge };
+}
+
+export function panelDrag(handle, card, setDragging, drop) {
+  onDragStart(handle, start => {
+    const scroller = card.closest('main');
+    const toolbar = scroller.querySelector('.toolbar');
+    const hint = element('div', 'size-hint panel-drag-hint', handle.textContent);
+    const events = new AbortController();
+    const { signal } = events;
+    let x, y, target, frame;
+
+    function schedule() {
+      frame ??= requestAnimationFrame(preview);
+    }
+
+    function preview() {
+      frame = null;
+      const top = toolbar.getBoundingClientRect().bottom;
+      const bottom = scroller.getBoundingClientRect().bottom;
+      const speed = Math.min(0, y - top - 40) + Math.max(0, y - bottom + 40);
+      if (speed) scroller.scrollTop += clamp(speed / 3, -20, 20);
+
+      const next = panelTarget(card, x, y);
+      hint.style.left = Math.min(x + 12, innerWidth - hint.offsetWidth - 8) + 'px';
+      hint.style.top = Math.max(6, y - 36) + 'px';
+      if (target?.node === next?.node && target?.edge === next?.edge) return;
+      if (target) delete target.node.dataset.insert;
+      target = next;
+      if (target) target.node.dataset.insert = target.edge;
+    }
+
+    function move(event) {
+      if (event.pointerId !== start.pointerId) return;
+      x = event.clientX;
+      y = event.clientY;
+      if (!hint.isConnected) {
+        if (Math.hypot(x - start.clientX, y - start.clientY) < 5) return;
+        document.body.append(hint);
+        card.classList.add('moving');
+        // Both wheel and edge scrolling can move a new card under a stationary pointer.
+        scroller.addEventListener('scroll', schedule, { signal });
+      }
+      schedule();
+    }
+
+    function finish(event) {
+      if ('pointerId' in event && event.pointerId !== start.pointerId) return;
+      if (event.type === 'keydown') {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+      }
+      events.abort();
+      cancelAnimationFrame(frame);
+      if (handle.hasPointerCapture(start.pointerId)) handle.releasePointerCapture(start.pointerId);
+      const end =
+        event.type === 'pointerup' && hint.isConnected && panelTarget(card, event.clientX, event.clientY);
+      hint.remove();
+      card.classList.remove('moving');
+      if (target) delete target.node.dataset.insert;
+      setDragging(null);
+      if (end) drop(end.node, end.edge);
+    }
+
+    setDragging(card);
+    handle.addEventListener('pointermove', move, { signal });
+    handle.addEventListener('pointerup', finish, { signal });
+    document.addEventListener('lostpointercapture', finish, { signal });
+    document.addEventListener('keydown', finish, { capture: true, signal });
+    window.addEventListener('blur', finish, { signal });
+  });
 }
 
 function bounds(content) {
@@ -79,7 +184,7 @@ export function panelGrid(content, view, save, setDragging) {
       save();
     };
 
-    onResizeStart(grip, start => {
+    onDragStart(grip, start => {
       setDragging(card);
       const initial = card.getBoundingClientRect();
       const height = card.querySelector('.plot').getBoundingClientRect().height;
@@ -167,7 +272,7 @@ export function initSidebar(workspace) {
     if (compact.matches) collapse(true);
   });
 
-  onResizeStart(grip, event => {
+  onDragStart(grip, event => {
     const start = sidebar.offsetWidth;
     const x = event.clientX;
     body.classList.add('resizing-side');

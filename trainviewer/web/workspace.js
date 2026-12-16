@@ -202,7 +202,7 @@ export function sectionTree(view, panels) {
     const siblings = node.parent ? nodes.get(node.parent).children : roots;
     siblings.push(node);
   }
-  return { roots, names };
+  return { roots, names, panels };
 }
 
 export function visibleSections(nodes, include, showEmpty) {
@@ -221,7 +221,7 @@ export function visibleSections(nodes, include, showEmpty) {
 
 export function addSection(view, name) {
   view.sections.unshift(name);
-  view.sectionOrder?.unshift(name);
+  if (view.sectionOrder) view.sectionOrder = layoutOrder([name], view.sectionOrder);
 }
 
 export function setMetricDepth(view, automatic, depth) {
@@ -253,4 +253,17 @@ export function moveBefore(items, source, target, after = false) {
   const index = rest.indexOf(target);
   rest.splice(index < 0 ? rest.length : index + Number(after), 0, source);
   return rest;
+}
+
+export function movePanel(view, { names, panels }, panel, { section, id }, after = false) {
+  // Section order otherwise follows the first panel encountered in each section.
+  view.sectionOrder = layoutOrder(view.sectionOrder, names);
+  if (section !== panel.section) {
+    view.overrides[panel.id] = { ...view.overrides[panel.id], title: panel.title, section };
+  }
+  const order = layoutOrder(
+    view.order,
+    panels.map(item => item.id),
+  );
+  view.order = moveBefore(order, panel.id, id, after);
 }

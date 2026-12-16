@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  Workspace, autoPanels, buildPanels, expandSection, layoutOrder, metricLevels, moveBefore, newView,
-  resetPanelGrid, sectionTree, setMetricDepth, visibleSections,
+  Workspace, addSection, autoPanels, buildPanels, expandSection, layoutOrder, metricLevels, moveBefore,
+  movePanel, newView, resetPanelGrid, sectionTree, setMetricDepth, visibleSections,
 } from '../trainviewer/web/workspace.js';
 import { format, groupName, groupStyles, prepareRuns, reorderRuns, visibleRuns } from '../trainviewer/web/runs/model.js';
 import { buildModel } from '../trainviewer/web/charts/series.js';
@@ -269,6 +269,32 @@ test('recovering an unsaved view as a copy keeps the empty workspace independent
   mine.hidden.push('run');
   assert.equal(workspace.view.name, 'Overview');
   assert.deepEqual(workspace.view.hidden, []);
+});
+
+test('moving panels preserves the section order and settings across reloads', () => {
+  const view = newView('Layout');
+  const automatic = autoPanels([{ metrics: { 'eval/a': [], 'train/b': [], 'train/c': [] } }]);
+  view.order = ['metric:train/b', 'hidden', 'metric:eval/a', 'metric:train/c'];
+  view.overrides['metric:train/b'] = { yScale: 'log' };
+  const tree = sectionTree(view, buildPanels(view, automatic));
+  movePanel(view, tree, tree.panels[0], { section: 'eval' });
+
+  const restored = JSON.parse(JSON.stringify(view));
+  const layout = () => sectionTree(restored, buildPanels(restored, automatic));
+  const next = layout();
+  assert.deepEqual(next.names, ['train', 'eval']);
+  assert.deepEqual(next.roots[1].panels.map(p => p.title), ['a', 'b']);
+  const [a, c, b] = next.panels;
+  assert.equal(b.yScale, 'log');
+  assert.deepEqual(restored.order, ['hidden', a.id, c.id, b.id]);
+
+  movePanel(restored, next, a, c, true);
+  const moved = layout();
+  movePanel(restored, moved, b, moved.panels[1]);
+  assert.deepEqual(layout().roots[0].panels.map(p => p.title), ['c', 'b', 'a']);
+  // Recreating the now-empty automatic section should put it first.
+  addSection(restored, 'eval');
+  assert.deepEqual(layout().names, ['eval', 'train']);
 });
 
 test('view edits survive new logs without changing the original automatic panels', () => {

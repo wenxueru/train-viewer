@@ -3,7 +3,7 @@ import { groupStyles, matcher } from '../runs/model.js';
 import { axisKey, buildModel, resolveAxis } from '../charts/series.js';
 import { detailRequest, detailLoader } from './detail.js';
 import { plot } from '../charts/plot.js';
-import { panelGrid, updateCapacity } from '../layout.js';
+import { panelDrag, panelGrid, updateCapacity } from '../layout.js';
 import { editPanel } from './editor.js';
 import { defaults, controls } from './controls.js';
 import { $, icon, button, element, popup, promptAction, empty } from '../ui.js';
@@ -17,6 +17,7 @@ import {
   buildPanels,
   layoutOrder,
   moveBefore,
+  movePanel,
 } from '../workspace.js';
 
 const content = $('#content');
@@ -31,13 +32,28 @@ const resize = new ResizeObserver(entries => {
   }
 });
 
+const detailIcons = {
+  Sampled: 'sample',
+  'Loading detail…': 'refresh',
+  'Full detail': 'check',
+  'Detail unavailable': 'info',
+};
+
+function setDetailBadge(badge, status, description) {
+  const label = t(status);
+  if (badge.textContent !== label) {
+    badge.innerHTML = icon(detailIcons[status]);
+    badge.append(element('span', '', label));
+  }
+  badge.title = label + ' · ' + t(description);
+}
+
 function unmount(card) {
   const chart = observers.get(card);
   if (!chart) return;
   resize.unobserve(card);
   chart.controller?.abort();
   observers.delete(card);
-  card.ondrop = card.ondragover = card.ondragleave = null;
   card.replaceChildren();
 }
 
@@ -49,7 +65,7 @@ const visibility = new IntersectionObserver(
       const chart = observers.get(card);
       if (isIntersecting && !chart) {
         mounts.get(card)();
-      } else if (!isIntersecting && chart && dragging !== card && !card.matches('.moving, :focus-within')) {
+      } else if (!isIntersecting && chart && dragging !== card && !card.matches(':focus-within')) {
         unmount(card);
       }
     }
@@ -129,42 +145,6 @@ function syncFor(axis, enabled, id, large) {
   };
 }
 
-function setSection(view, panel, section) {
-  if (section !== panel.section) {
-    view.overrides[panel.id] = { ...view.overrides[panel.id], title: panel.title, section };
-  }
-}
-
-function makeDraggable(handle, item, source, drop) {
-  handle.draggable = true;
-  handle.ondragstart = event => {
-    dragging = source;
-    event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', source);
-    item.classList.add('moving');
-  };
-  handle.ondragend = () => {
-    dragging = null;
-    item.classList.remove('moving');
-    document.querySelectorAll('.drop-target').forEach(node => node.classList.remove('drop-target'));
-  };
-  item.ondragover = event => {
-    if (!dragging || dragging === source) return;
-    event.preventDefault();
-    item.classList.add('drop-target');
-  };
-  item.ondragleave = event => {
-    if (!item.contains(event.relatedTarget)) item.classList.remove('drop-target');
-  };
-  item.ondrop = event => {
-    if (!dragging) return;
-    event.preventDefault();
-    const id = dragging;
-    dragging = null;
-    if (id !== source) drop(id, event);
-  };
-}
-
 export function dashboard(view, { runs, selected, automatic }, query, change, folds, mounted = []) {
   function cleanup() {
     const ids = [...observers.keys()].map(card => card.id).filter(Boolean);
@@ -177,8 +157,8 @@ export function dashboard(view, { runs, selected, automatic }, query, change, fo
     return ids;
   }
 
-  const panels = buildPanels(view, automatic);
-  const { roots, names } = sectionTree(view, panels);
+  const tree = sectionTree(view, buildPanels(view, automatic));
+  const { roots, names, panels } = tree;
   const collapsed = new Set(folds.collapsed);
   const metrics = namesOf(runs, 'metrics');
   const allSettings = settings(view);
@@ -200,6 +180,14 @@ export function dashboard(view, { runs, selected, automatic }, query, change, fo
   }
   const panelById = new Map(panels.map(panel => [panel.id, panel]));
   const byId = id => panelById.get(id);
+  function setDragging(card) {
+    // A cancelled drag can leave its source outside the mounting window.
+    if (dragging && !card && dragging.isConnected) {
+      visibility.unobserve(dragging);
+      visibility.observe(dragging);
+    }
+    dragging = card;
+  }
   const panelOrder = () => layoutOrder(view.order, panelById.keys());
 
   function reveal(id, section) {
@@ -308,13 +296,33 @@ export function dashboard(view, { runs, selected, automatic }, query, change, fo
     const top = element('div', 'cardtop');
     const title = element('span', 'title', spec.title);
     title.title = spec.ys.join(', ') || spec.regex || spec.title;
-    const handle = element('span', 'handle');
-    handle.innerHTML = icon('drag');
-    handle.title = t('Drag to move panel');
-    if (!large) top.append(handle);
-    top.append(title, element('div', 'spacer'));
+    if (large) {
+      top.append(title, element('div', 'spacer'));
+    } else {
+      // Keep the distinguishing end of a long metric name visible in a narrow card.
+      const split = spec.title.search(/[./_-][^./_-]+$/u);
+      if (split > 0) {
+        title.classList.add('split-title');
+        title.replaceChildren(
+          element('span', '', spec.title.slice(0, split)),
+          element('span', '', spec.title.slice(split)),
+        );
+      }
+      const handle = element('div', 'handle');
+      handle.innerHTML = icon('drag');
+      handle.title = t('Drag to move panel');
+      handle.append(title);
+      top.append(handle);
+      panelDrag(handle, card, setDragging, (node, edge) => {
+        const target =
+          edge === 'section' ? { section: node.dataset.panelSection } : byId(node.id.slice('panel-'.length));
+        movePanel(view, tree, panel, target, edge === 'right' || edge === 'bottom');
+        if (edge === 'section') reveal(panel.id, target.section);
+        else change('content');
+      });
+    }
     const request = spec.type === 'line' && detailRequest(selected, spec);
-    const badge = element('span', 'count', t('Sampled'));
+    const badge = element('span', 'detail-badge count');
     top.append(badge);
     if (zooms.get(panel.id)?.axis !== axis) zooms.delete(panel.id);
     const reset = button('reset', t('Reset zoom'), () => zoom(panel, null));
@@ -372,12 +380,6 @@ export function dashboard(view, { runs, selected, automatic }, query, change, fo
           ]);
         }),
       );
-      makeDraggable(handle, card, panel.id, (id, event) => {
-        setSection(view, byId(id), panel.section);
-        const rect = card.getBoundingClientRect();
-        view.order = moveBefore(panelOrder(), id, panel.id, event.clientX > rect.left + rect.width / 2);
-        change('content');
-      });
     }
     const area = element('div', 'plot');
     card.append(top, area);
@@ -441,10 +443,15 @@ export function dashboard(view, { runs, selected, automatic }, query, change, fo
         if (reason !== 'mount' || preview !== overview) chart.redraw(preview);
         if (detail?.full) return;
         badge.hidden = !sampled && !preview.groupSampled;
-        badge.title = preview.groupSampled
-          ? t('Grouped curves use a sample of the combined X values')
-          : t('Long series use peak-preserving sampling');
-        badge.textContent = readLogs ? t('Loading detail…') : t('Sampled');
+        if (!badge.hidden) {
+          setDetailBadge(
+            badge,
+            readLogs ? 'Loading detail…' : 'Sampled',
+            preview.groupSampled
+              ? 'Grouped curves use a sample of the combined X values'
+              : 'Long series use peak-preserving sampling',
+          );
+        }
       }
       if (!readLogs) return;
       const controller = new AbortController();
@@ -456,14 +463,16 @@ export function dashboard(view, { runs, selected, automatic }, query, change, fo
         const model = modelFor(runs, range);
         detail = { x: range.x, model, full: !model.groupSampled && !runs.some(request.sampled) };
         chart.redraw(model);
-        badge.textContent = detail.full ? t('Full detail') : t('Sampled');
-        badge.title = t('Recomputed from original logs for the selected range');
+        setDetailBadge(
+          badge,
+          detail.full ? 'Full detail' : 'Sampled',
+          'Recomputed from original logs for the selected range',
+        );
       } catch {
         if (!signal.aborted) {
           controller.abort();
           if (keepDetail) chart.redraw(preview);
-          badge.textContent = t('Detail unavailable');
-          badge.title = t('Long series use peak-preserving sampling');
+          setDetailBadge(badge, 'Detail unavailable', 'Long series use peak-preserving sampling');
         }
       } finally {
         if (chart.controller === controller) chart.controller = null;
@@ -523,8 +532,8 @@ export function dashboard(view, { runs, selected, automatic }, query, change, fo
       toggle();
       if (!query) change('save');
     };
-    node.append(group, element('div', 'spacer'));
     node.append(
+      group,
       button('dots', t('{0} section options', sectionLabel(name)), event => {
         const index = siblings.findIndex(item => item.name === name);
         const move = direction => {
@@ -549,23 +558,7 @@ export function dashboard(view, { runs, selected, automatic }, query, change, fo
         ]);
       }),
     );
-    node.ondragover = event => {
-      if (byId(dragging)) {
-        event.preventDefault();
-        node.classList.add('drop-target');
-      }
-    };
-    node.ondragleave = e => {
-      if (!node.contains(e.relatedTarget)) node.classList.remove('drop-target');
-    };
-    node.ondrop = event => {
-      event.preventDefault();
-      const panel = byId(dragging);
-      if (!panel) return;
-      dragging = null;
-      setSection(view, panel, name);
-      reveal(panel.id, name);
-    };
+    node.dataset.panelSection = name;
     return node;
   }
 
@@ -605,14 +598,7 @@ export function dashboard(view, { runs, selected, automatic }, query, change, fo
     !query,
   );
 
-  const attachGrip = panelGrid(
-    content,
-    view,
-    () => change('save'),
-    card => {
-      dragging = card;
-    },
-  );
+  const attachGrip = panelGrid(content, view, () => change('save'), setDragging);
   // Let ResizeObserver measure after rendering. Measuring an empty grid resets scrollTop.
   resize.observe(content.parentElement);
 
@@ -628,6 +614,7 @@ export function dashboard(view, { runs, selected, automatic }, query, change, fo
     if (empty) {
       const add = element('button', 'new-slot', t('Add panel in {0}', sectionLabel(name)));
       add.onclick = () => edit(null, name);
+      add.dataset.panelSection = name;
       grid.append(add);
     }
     node.append(grid);
@@ -652,6 +639,7 @@ export function dashboard(view, { runs, selected, automatic }, query, change, fo
         }
         updateCursors();
       });
+      if (branch.parent && branch !== siblings[0]) header.dataset.parent = branch.parent;
       header.style.setProperty('--depth', depth);
       node.append(header);
       container.append(node);

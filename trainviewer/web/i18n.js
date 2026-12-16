@@ -222,7 +222,7 @@ const chinese = {
   '+{0} more': '另有 {0} 项',
   'Drag or use arrow keys to resize all panels · Double-click to reset':
     '拖动或按方向键调整所有面板大小，双击重置',
-  'Drag to move panel': '拖动移动面板',
+  'Drag to move panel': '拖动调整面板位置',
   Sampled: '已采样',
   'Long series use peak-preserving sampling': '长序列采样时会保留峰值',
   'Grouped curves use a sample of the combined X values': '分组曲线会对合并后的横轴取值进行采样',
