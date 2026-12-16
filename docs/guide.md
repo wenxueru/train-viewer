@@ -26,7 +26,9 @@ Open the [six-run demo](../README.md#try-it-with-six-offline-runs) or a folder o
    - **Log** shows positive values across orders of magnitude.
    - **Sqrt** compresses large values more gently and includes zero. Negative values are hidden.
    - **Symlog** keeps both signs and zero. It is nearly linear near zero and logarithmic farther away.
-4. Drag a panel title or its six-dot handle. Release at the blue line to insert the panel, or drop it on another section’s heading to move it to the end of that section. Press **Esc** to cancel.
+4. Drag a panel by its title or six-dot handle. Press **Esc** to cancel.
+   - In a uniform grid, panels slide aside to show where the panel will land.
+   - For mixed sizes or another section, drop at the blue line. Drop on a section heading to place the panel last in that section.
 5. Drag a chart’s bottom-right corner to resize panels across the view. Move sideways to change the column count or vertically to adjust height. Double-click the corner to reset. With the handle focused, use the arrow keys to resize or **Home** to reset.
 
 To plot the loss gap, clear the regex, select only `validation/loss` and enter `y - ${train/loss}` under **Expressions → Y expression**.
