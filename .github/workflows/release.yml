@@ -57,6 +57,11 @@ jobs:
           fi
           grep -Fx "version = \"$version\"" pyproject.toml
           test "$(node -p "require('./vscode/package.json').version")" = "$version"
+      - name: Bundle dashboard assets
+        if: steps.version.outputs.existing != 'true'
+        run: |
+          npm --prefix vscode ci
+          npm --prefix vscode run build:web --if-present
       - name: Run Python and web tests
         run: |
           python -m pip install -e . tensorboard wandb numpy pillow build twine
@@ -69,8 +74,7 @@ jobs:
         run: |
           python -m build
           python -m twine check --strict dist/*.whl dist/*.tar.gz
-          npm --prefix vscode ci
-          npm --prefix vscode run package
+          npm --prefix vscode run package --ignore-scripts
           mv dist/train-viewer.vsix "dist/train-viewer-${TAG#v}.vsix"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.version.outputs.existing != 'true'

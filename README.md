@@ -54,13 +54,16 @@ See the [user guide](docs/guide.md) for custom charts, metric trees, smoothing, 
 
 Use the demo environment above and Node.js 22 or later. All three packages land in `dist/`. The Python CLI and dashboard live in `trainviewer/`. The VS Code extension and its npm dependencies live in `vscode/`.
 
+Run `build:web` after dashboard edits and before building Python packages. It bundles the scripts and styles for faster loading over SSH. The VSIX build runs this step automatically. A clean checkout serves the source modules directly.
+
 ```sh
+npm --prefix vscode ci
+npm --prefix vscode run build:web
 python -m unittest discover -s tests
 node --test tests/*.test.mjs
 python -m pip install build twine
 python -m build
 python -m twine check --strict dist/*.whl dist/*.tar.gz
-npm --prefix vscode ci
 npm --prefix vscode run package
 ```
 

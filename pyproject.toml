@@ -34,4 +34,4 @@ packages = ["trainviewer"]
 include-package-data = false
 
 [tool.setuptools.package-data]
-trainviewer = ["web/**/*.js", "web/**/*.css", "web/index.html", "web/mark.svg", "logs.pb"]
+trainviewer = ["web/**/*.js", "web/**/*.css", "web/index.html", "web/dist/index.html", "web/mark.svg", "logs.pb"]

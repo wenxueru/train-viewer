@@ -42,7 +42,8 @@
     "src/extension.cjs",
     "trainviewer/*.py",
     "trainviewer/logs.pb",
-    "trainviewer/web/**/*.*",
+    "trainviewer/web/dist/*",
+    "trainviewer/web/mark.svg",
     "THIRD_PARTY_NOTICES.txt",
     "google/protobuf/**/*.py",
     "werkzeug/**/*.py",
@@ -111,9 +112,12 @@
     }
   },
   "scripts": {
+    "build:web": "node build-web.mjs",
+    "prepackage": "npm run build:web",
     "package": "node package.mjs"
   },
   "devDependencies": {
-    "@vscode/vsce": "3.9.2"
+    "@vscode/vsce": "3.9.2",
+    "esbuild": "0.28.2"
   }
 }

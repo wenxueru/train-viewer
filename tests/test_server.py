@@ -2,6 +2,7 @@
 import gzip
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -17,7 +18,7 @@ from urllib.parse import urlsplit
 from click.testing import CliRunner
 
 from trainviewer.cli import main
-from trainviewer.server import Dashboard
+from trainviewer.server import WEB, Dashboard
 
 
 class TestCLI(unittest.TestCase):
@@ -170,6 +171,44 @@ class TestDashboard(unittest.TestCase):
         self.assertEqual(self.request("/../server.py")[0], 404)
         self.assertEqual(self.request("/../web/charts/plot.js")[0], 404)
         self.assertEqual(self.request("/api/runs")[1]["Cache-Control"], "no-store")
+
+    @unittest.skipUnless((WEB / "dist/index.html").is_file(), "run npm --prefix vscode run build:web first")
+    def test_bundled_dashboard_loads_two_immutable_assets(self):
+        status, headers, page = self.request("/")
+        self.assertEqual(status, 200)
+        self.assertEqual(page, self.request("/index.html")[2])
+        self.assertNotIn("immutable", headers["Cache-Control"])
+        self.assertNotIn(b"modulepreload", page)
+        self.assertIn(b'href="api/runs"', page)
+        self.assertIn(b'href="api/workspace"', page)
+        styles = re.findall(r'<link rel="stylesheet" href="([^"]+)"', page.decode())
+        scripts = re.findall(r'<script src="([^"]+)"', page.decode())
+        self.assertEqual((len(styles), len(scripts)), (1, 1))
+        for name, ext in [(styles[0], "css"), (scripts[0], "js")]:
+            with self.subTest(name=name):
+                self.assertRegex(name, rf"^dist/dashboard-[A-Z0-9]+\.{ext}$")
+                status, headers, body = self.request("/" + name, headers={"Accept-Encoding": "gzip"})
+                self.assertEqual(status, 200)
+                self.assertIn("immutable", headers["Cache-Control"])
+                self.assertEqual(headers["Content-Encoding"], "gzip")
+                self.assertEqual(gzip.decompress(body), self.request("/" + name)[2])
+
+    def test_dashboard_follows_builds_without_a_restart(self):
+        web = self.roots[0]
+        (web / "index.html").write_bytes(b"source")
+        dist = web / "dist"
+        dist.mkdir()
+        with patch("trainviewer.server.WEB", web):
+            self.assertEqual(self.request("/")[2], b"source")
+            for asset in ("dashboard-ABCDE123.js", "dashboard-DEFG4567.js"):
+                (dist / asset).write_bytes(b"script")
+                (dist / "index.html").write_bytes(asset.encode())
+                self.assertEqual(self.request("/")[2], asset.encode())
+                self.assertEqual(self.request("/dist/" + asset)[2], b"script")
+                (dist / asset).unlink()
+            self.assertEqual(self.request("/dist/index.html")[0], 404)
+            (dist / "index.html").unlink()
+            self.assertEqual(self.request("/")[2], b"source")
 
     def test_static_modules_revalidate_the_requested_encoding(self):
         gzip_headers = {"Accept-Encoding": "gzip"}

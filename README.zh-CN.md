@@ -54,13 +54,16 @@ python -m trainviewer demo-showcase
 
 使用上面的演示环境和 Node.js 22 或更高版本。三个安装包都输出到 `dist/`。`trainviewer/` 包含 Python 命令行工具和看板，`vscode/` 包含扩展及其 npm 依赖。
 
+修改看板后、构建 Python 包前，运行 `build:web` 合并脚本和样式，减少 SSH 转发时的请求次数。打包 VSIX 时会自动执行这一步。刚克隆的仓库可以直接运行，默认加载各个源码模块。
+
 ```sh
+npm --prefix vscode ci
+npm --prefix vscode run build:web
 python -m unittest discover -s tests
 node --test tests/*.test.mjs
 python -m pip install build twine
 python -m build
 python -m twine check --strict dist/*.whl dist/*.tar.gz
-npm --prefix vscode ci
 npm --prefix vscode run package
 ```
 

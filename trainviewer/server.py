@@ -30,7 +30,9 @@ WEB = Path(__file__).with_name("web")
 ASSETS = {
     path.relative_to(WEB).as_posix()
     for path in WEB.rglob("*")
-    if path.suffix in {".js", ".css", ".svg", ".html"} and path.is_file()
+    if path.parent != WEB / "dist"
+    and path.suffix in {".js", ".css", ".svg", ".html"}
+    and path.is_file()
 }
 
 
@@ -179,9 +181,17 @@ class Dashboard(ThreadingMixIn, WSGIServer):
         if path in ("/api/media", "/api/image"):
             return self.media(request)
         name = path[1:] or "index.html"
-        if name not in ASSETS or (WEB / name).is_symlink():
+        # Rebuilds change the entry page and asset names while the server is running.
+        bundle = re.fullmatch(r"dist/dashboard-[A-Z0-9]+\.(js|css)", name)
+        if name == "index.html" and (WEB / "dist/index.html").is_file():
+            name = "dist/index.html"
+        elif not bundle and name not in ASSETS:
+            raise NotFound()
+        if (WEB / name).is_symlink() or (WEB / name).parent.is_symlink():
             raise NotFound()
         response = send_from_directory(WEB, name, request.environ, conditional=False)
+        if bundle:
+            response.headers["Cache-Control"] = "private, max-age=31536000, immutable"
         # Static modules can be revalidated across reloads. Keep log data out of the cache.
         response.vary.add("Accept-Encoding")
         if request.accept_encodings["gzip"] and response.content_length > 1024:
