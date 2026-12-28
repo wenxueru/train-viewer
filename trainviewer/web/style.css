@@ -4,6 +4,9 @@
 :root {
   color-scheme: light;
   --page: #f5f7fb;
+  --bar: color-mix(in srgb, var(--panel) 48%, transparent);
+  --surface: color-mix(in srgb, var(--panel) 72%, transparent);
+  --field: color-mix(in srgb, var(--page) 64%, transparent);
   --panel: #fff;
   --ink: #172235;
   --label: #46546a;
@@ -45,9 +48,12 @@
   --shadow: 0 2px 6px #0001;
   --floating: 0 14px 40px #0005;
 }
+:root.in-editor body {
+  background: transparent;
+}
 body {
   margin: 0;
-  background: var(--page);
+  background: var(--vscode-editor-background, var(--page));
   color: var(--ink);
   font:
     14px/1.5 system-ui,
@@ -112,7 +118,7 @@ nav,
 header {
   height: var(--head);
   padding-right: var(--gutter);
-  background: var(--panel);
+  background: var(--bar);
   border-bottom: 1px solid var(--border);
 }
 .brand {
@@ -233,7 +239,7 @@ nav svg {
 }
 aside {
   width: var(--side);
-  background: var(--panel);
+  background: var(--bar);
   flex-shrink: 0;
   border-right: 1px solid var(--border);
   overflow-y: auto;
@@ -313,7 +319,7 @@ kbd {
 select,
 #quick button {
   border: 1px solid var(--border);
-  background: var(--panel);
+  background: var(--surface);
   color: var(--sub);
   border-radius: 7px;
   font-size: 13px;
@@ -460,7 +466,8 @@ main {
   position: sticky;
   top: 0;
   z-index: 4;
-  background: var(--page);
+  background: var(--field);
+  backdrop-filter: blur(12px);
   height: 64px;
   gap: 14px;
   border-bottom: 1px solid var(--border);
@@ -516,7 +523,7 @@ kbd {
 #display {
   height: 34px;
   padding: 0 11px;
-  background: var(--panel);
+  background: var(--surface);
   border: 1px solid var(--border);
   color: var(--label);
   font-size: 13px;
@@ -556,7 +563,7 @@ kbd {
 }
 .card,
 .sheet {
-  background: var(--panel);
+  background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow);
   border-radius: 12px;
@@ -638,11 +645,12 @@ td {
   color: var(--label);
 }
 th {
-  background: var(--panel);
+  background: var(--surface);
   font-weight: 600;
 }
 tr > th:first-child {
   position: sticky;
+  backdrop-filter: blur(8px);
   left: 0;
 }
 tbody tr:hover td {
@@ -1107,7 +1115,7 @@ main:has(.panel-slot) {
   border: 1px dashed var(--border);
   min-height: 86px;
   border-radius: 10px;
-  background: var(--panel);
+  background: var(--surface);
 }
 #menu {
   position: fixed;

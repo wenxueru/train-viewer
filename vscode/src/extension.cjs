@@ -85,12 +85,18 @@ function viewerHtml(forwarded) {
   const url = new URL(forwarded.toString(true));
   if (!url.pathname.endsWith('/')) url.pathname += '/';
   url.searchParams.set('lang', vscode.env.language);
+  url.searchParams.set('embed', 'vscode');
   url.searchParams.set('theme', dark ? 'dark' : 'light');
   const src = url.href.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
   return `<!doctype html>
         <html><head>
           <meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src ${url.origin}; style-src 'unsafe-inline'">
-          <style>body,iframe{padding:0;margin:0;width:100vw;height:100vh;border:0;display:block}</style>
+          <style>
+            body,iframe{padding:0;margin:0;width:100vw;height:100vh;border:0;display:block}
+            body{background:var(--vscode-editor-background);color-scheme:light}
+            body.vscode-dark,body.vscode-high-contrast:not(.vscode-high-contrast-light){color-scheme:dark}
+            iframe{color-scheme:inherit}
+          </style>
         </head><body><iframe title="Train Viewer" src="${src}"></iframe></body></html>`;
 }
 

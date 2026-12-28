@@ -56,7 +56,7 @@ function timeline(name, select) {
   return { root, move, update };
 }
 
-async function pointCloud(host, url, color, signal) {
+async function pointCloud(host, url, style, signal) {
   const response = await fetch(url, { signal });
   if (!response.ok) throw new Error(t('Missing point cloud'));
   const data = await response.json();
@@ -74,7 +74,7 @@ async function pointCloud(host, url, color, signal) {
       max[axis] = Math.max(max[axis], point[axis]);
     }
     const rgb = point.slice(3, 6);
-    let tint = color;
+    let tint;
     if (rgb.length === 3 && rgb.every(Number.isFinite)) {
       const unit = Math.max(...rgb) <= 1 ? 255 : 1;
       tint = 'rgb(' + rgb.map(v => Math.round(v * unit)).join(',') + ')';
@@ -119,15 +119,17 @@ async function pointCloud(host, url, color, signal) {
     } of samples) {
       const u = c * x + s * z;
       const v = a * y - b * (c * z - s * x);
-      ctx.fillStyle = tint;
+      ctx.fillStyle = tint ?? style.color;
       ctx.fillRect(width / 2 + u * scale, height / 2 - v * scale, dpi * 2, dpi * 2);
     }
   }
+  style.redraw = redraw;
   const resize = new ResizeObserver(redraw);
   resize.observe(canvas);
   signal.addEventListener(
     'abort',
     () => {
+      style.redraw = null;
       resize.disconnect();
       cancelAnimationFrame(pending);
     },
@@ -156,7 +158,7 @@ function mediaCard(run, tag, expand) {
   const card = node('article', 'card media-card');
   const heading = node('div', 'cardtop');
   const dot = node('span', 'dot');
-  dot.style.setProperty('--color', run.color);
+  const style = {};
   const title = node('span', 'title', run.displayName);
   title.title = run.id;
   const stamp = node('span', 'media-stamp');
@@ -180,7 +182,12 @@ function mediaCard(run, tag, expand) {
     host.replaceChildren();
   }
 
-  function update(history, target) {
+  function update({ history, run }, target) {
+    if (style.color !== run.color) {
+      style.color = run.color;
+      dot.style.setProperty('--color', run.color);
+      style.redraw?.();
+    }
     // Keep sparse runs aligned without displaying frames from the future.
     const frame = history.findLast(item => item.step <= target);
     const url =
@@ -208,7 +215,7 @@ function mediaCard(run, tag, expand) {
     };
     if (frame.kind === 'pointcloud') {
       request = new AbortController();
-      pointCloud(host, url, run.color, request.signal).catch(failed);
+      pointCloud(host, url, style, request.signal).catch(failed);
       return;
     }
     const player = frame.kind === 'video' || frame.kind === 'audio';
@@ -347,10 +354,10 @@ export function renderMedia(container, runs, query, state, onChange) {
       panel.bar.root.hidden = sync.checked;
       const local = settings.steps?.[id];
       const target = sync.checked ? common : panel.bar.update(panel.ticks, local);
-      const history = groups.get(panel.tag)[panel.index].history;
-      panel.view.update(history, target);
+      const track = groups.get(panel.tag)[panel.index];
+      panel.view.update(track, target);
       if (zoom?.id === id) {
-        zoom.view.update(history, target);
+        zoom.view.update(track, target);
         zoom.bar.update(sync.checked ? allTicks : panel.ticks, sync.checked ? settings.step : local);
       }
     }
@@ -394,7 +401,7 @@ export function renderMedia(container, runs, query, state, onChange) {
       if (
         tracks.some(({ run }, i) => {
           const other = updated[i].run;
-          return run.id !== other.id || run.color !== other.color || run.displayName !== other.displayName;
+          return run.id !== other.id || run.displayName !== other.displayName;
         })
       )
         return false;

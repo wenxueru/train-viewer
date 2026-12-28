@@ -10,7 +10,7 @@
 }
 .runs .search {
   margin: 15px 0 7px;
-  background: var(--page);
+  background: var(--field);
   flex-shrink: 0;
 }
 #runCount:disabled {
@@ -582,7 +582,7 @@
   min-height: 32px;
 }
 .choose-columns {
-  background: var(--panel);
+  background: var(--surface);
   border: 1px solid var(--border);
   padding: 6px 11px;
   font-size: 12.5px;
@@ -671,7 +671,8 @@
 .run-grid :is(th, td):is(:first-child, .locked) {
   position: sticky;
   z-index: 1;
-  background: var(--panel);
+  background: var(--surface);
+  backdrop-filter: blur(8px);
   border-right: 1px solid var(--line);
 }
 .run-grid thead th.locked {
@@ -837,7 +838,8 @@
   margin-right: 7px;
 }
 .run-sheet thead th {
-  background: color-mix(in srgb, var(--mute) 65%, var(--panel));
+  background: color-mix(in srgb, var(--mute) 78%, transparent);
+  backdrop-filter: blur(8px);
   position: sticky;
   top: 0;
   z-index: 2;

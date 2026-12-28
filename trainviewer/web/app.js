@@ -73,10 +73,22 @@ function setTheme(isDark) {
     Object.assign(run, defaultStyle(runSlots.get(run.id), isDark));
   }
 }
-const embedded = params.get('theme');
-const preferredDark = embedded ? embedded === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches;
+const inEditor = params.get('embed') === 'vscode' && window.parent !== window;
+const hostScheme = matchMedia('(prefers-color-scheme: dark)');
+const requestedTheme = params.get('theme');
 function theme() {
-  setTheme(workspace.data.dark ?? preferredDark);
+  const preferred = inEditor || !requestedTheme ? hostScheme.matches : requestedTheme === 'dark';
+  const dark = workspace.data.dark ?? preferred;
+  setTheme(dark);
+  // The surrounding webview paints VS Code's exact editor color. Keep a
+  // matching canvas when a saved workspace explicitly uses the opposite mode.
+  document.documentElement.classList.toggle('in-editor', inEditor && dark === hostScheme.matches);
+}
+if (inEditor) {
+  hostScheme.addEventListener('change', () => {
+    theme();
+    if (workspace.data.dark == null) render('live');
+  });
 }
 $('#theme').onclick = () => {
   workspace.data.dark = !document.documentElement.classList.contains('dark');
